@@ -5,7 +5,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.net.Uri;
+import android.provider.OpenableColumns;
+import android.util.Base64;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import android.os.PowerManager;
 import android.provider.Settings;
 import com.getcapacitor.JSArray;
@@ -27,8 +32,51 @@ import org.json.JSONException;
 )
 public class ReaderPlugin extends Plugin {
 
+    static Uri fichierEnAttente = null;
+    private static ReaderPlugin actif = null;
+
+    static void signalerFichier() {
+        if (actif != null) actif.notifyListeners("fichier", new JSObject());
+    }
+
+    /** Renvoie le fichier partagé en attente (nom + contenu en base64), ou rien. */
+    @PluginMethod
+    public void fichierRecu(PluginCall call) {
+        Uri uri = fichierEnAttente;
+        fichierEnAttente = null;
+        JSObject o = new JSObject();
+        if (uri == null) { call.resolve(o); return; }
+        Context ctx = getContext();
+        String nomFichier = "document";
+        try (Cursor c = ctx.getContentResolver().query(uri, null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (i >= 0 && c.getString(i) != null) nomFichier = c.getString(i);
+            }
+        } catch (Exception ignored) { }
+        if ("document".equals(nomFichier) && uri.getLastPathSegment() != null) nomFichier = uri.getLastPathSegment();
+        String type = ctx.getContentResolver().getType(uri);
+        try (InputStream in = ctx.getContentResolver().openInputStream(uri)) {
+            if (in == null) { call.reject("Fichier illisible"); return; }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                if (out.size() > 60 * 1024 * 1024) { call.reject("Fichier trop volumineux (plus de 60 Mo)"); return; }
+            }
+            o.put("nom", nomFichier);
+            o.put("type", type == null ? "" : type);
+            o.put("donnees", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
+            call.resolve(o);
+        } catch (Exception e) {
+            call.reject("Impossible d'ouvrir le fichier partagé");
+        }
+    }
+
     @Override
     public void load() {
+        actif = this;
         ReaderService.listener = new ReaderService.Listener() {
             @Override public void onProgress(int index, long gapMs) {
                 JSObject o = new JSObject();
@@ -41,6 +89,7 @@ public class ReaderPlugin extends Plugin {
                 o.put("playing", playing);
                 notifyListeners("state", o);
             }
+            @Override public void onEnd() { notifyListeners("end", new JSObject()); }
             @Override public void onError(String message) {
                 JSObject o = new JSObject();
                 o.put("message", message);
@@ -66,6 +115,7 @@ public class ReaderPlugin extends Plugin {
         ReaderService.pendingRate = call.getFloat("rate", 1f);
         ReaderService.pendingLoop = Boolean.TRUE.equals(call.getBoolean("loop", false));
         ReaderService.pendingTitle = call.getString("title", "Liseuse");
+        ReaderService.pendingDocId = call.getString("docId", "");
         Context ctx = getContext();
         Intent i = new Intent(ctx, ReaderService.class).setAction(ReaderService.ACTION_START);
         ctx.startForegroundService(i);
@@ -87,6 +137,21 @@ public class ReaderPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void seek(PluginCall call) {
+        int i = call.getInt("index", 0);
+        if (ReaderService.instance != null) ReaderService.instance.seek(i);
+        else ReaderService.pendingIndex = i;
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void position(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("index", ReaderService.loadPosition(getContext(), call.getString("docId", "")));
+        call.resolve(o);
+    }
+
+    @PluginMethod
     public void setRate(PluginCall call) {
         float r = call.getFloat("rate", 1f);
         ReaderService.pendingRate = r;
@@ -99,6 +164,7 @@ public class ReaderPlugin extends Plugin {
         JSObject o = new JSObject();
         o.put("playing", ReaderService.isPlaying());
         o.put("index", ReaderService.currentIndex());
+        o.put("docId", ReaderService.currentDocId());
         o.put("elapsed", ReaderService.statStart > 0 ? System.currentTimeMillis() - ReaderService.statStart : 0);
         o.put("count", ReaderService.statCount);
         o.put("gaps", ReaderService.statGaps);

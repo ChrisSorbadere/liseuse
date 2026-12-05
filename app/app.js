@@ -1,0 +1,301 @@
+// Liseuse — interface : bibliothèque, lecteur, sommaire, réglages.
+import { lireEpub } from './lib/epub.js';
+import { lirePdf } from './lib/pdf.js';
+import { construireDocument, chapitreDe } from './lib/document.js';
+import * as biblio from './lib/biblio.js';
+import { obtenirLecteur } from './lib/lecteur.js';
+
+const VERSION = '0.2.0';
+const $ = (id) => document.getElementById(id);
+const Lecteur = obtenirLecteur();
+
+let doc = null;          // document ouvert (avec phrases)
+let index = 0;           // phrase en cours
+let enLecture = false;
+let vue = 'accueil';
+let sauvegardeEnAttente = null;
+
+// ---------- Outils d'affichage ----------
+function messageCourt(texte, erreur = false) {
+  const m = $('message');
+  m.textContent = texte;
+  m.className = 'message' + (erreur ? ' erreur' : '');
+  m.hidden = false;
+  clearTimeout(messageCourt.t);
+  messageCourt.t = setTimeout(() => { m.hidden = true; }, erreur ? 7000 : 3500);
+}
+function attente(texte) {
+  $('attente').hidden = !texte;
+  if (texte) $('attenteTexte').textContent = texte;
+}
+function pourcent(meta) {
+  if (meta.fini) return 100;
+  return meta.total ? Math.min(100, Math.round((meta.position / meta.total) * 100)) : 0;
+}
+function vitesse() { return Number(localStorage.getItem('vitesse') || 1); }
+function fmtVitesse(v) { return v.toFixed(1).replace('.', ',') + '×'; }
+const langTag = (l) => (l === 'es' ? 'es-ES' : 'fr-FR');
+
+function afficherVue(nom) {
+  vue = nom;
+  $('vAccueil').hidden = nom !== 'accueil';
+  $('vLecteur').hidden = nom !== 'lecteur';
+  $('vReglages').hidden = nom !== 'reglages';
+  $('retour').hidden = nom === 'accueil';
+  $('reglages').hidden = nom === 'reglages';
+  $('titreBarre').textContent = nom === 'lecteur' && doc ? doc.titre : nom === 'reglages' ? 'Réglages' : 'Liseuse';
+  if (nom === 'accueil') rafraichirAccueil();
+  if (nom === 'reglages') rafraichirReglages();
+  window.scrollTo(0, 0);
+}
+
+// ---------- Accueil ----------
+async function rafraichirAccueil() {
+  const docs = await biblio.lister();
+  const liste = $('liste');
+  liste.textContent = '';
+  $('vide').hidden = docs.length > 0;
+  const dernier = docs.find((d) => !d.fini && d.position > 0) || null;
+  $('reprendre').hidden = !dernier;
+  if (dernier) {
+    $('rTitre').textContent = dernier.titre;
+    $('rChapitre').textContent = `${pourcent(dernier)} % lu`;
+    $('rJauge').style.width = pourcent(dernier) + '%';
+    $('rBouton').onclick = () => ouvrirDocument(dernier.id, true);
+  }
+  for (const d of docs) {
+    const li = document.createElement('li');
+    li.className = 'doc';
+    const ouvrir = document.createElement('button');
+    ouvrir.className = 'ouvrir';
+    const t = document.createElement('span'); t.className = 'd-titre'; t.textContent = d.titre;
+    const s = document.createElement('span'); s.className = 'd-sous';
+    const b = document.createElement('span'); b.className = 'badge'; b.textContent = d.langue.toUpperCase();
+    s.append(b, `${d.type.toUpperCase()} · ${d.fini ? 'terminé' : pourcent(d) + ' %'}${d.auteur ? ' · ' + d.auteur : ''}`);
+    ouvrir.append(t, s);
+    ouvrir.onclick = () => ouvrirDocument(d.id, false);
+    const suppr = document.createElement('button');
+    suppr.className = 'suppr';
+    suppr.setAttribute('aria-label', 'Supprimer ' + d.titre);
+    suppr.textContent = '✕';
+    suppr.onclick = async () => {
+      if (!suppr.classList.contains('confirmer')) {
+        suppr.classList.add('confirmer'); suppr.textContent = 'Supprimer ?';
+        setTimeout(() => { suppr.classList.remove('confirmer'); suppr.textContent = '✕'; }, 4000);
+        return;
+      }
+      if (doc && doc.id === d.id) { await Lecteur.stop(); doc = null; }
+      await biblio.supprimer(d.id);
+      rafraichirAccueil();
+    };
+    li.append(ouvrir, suppr);
+    liste.append(li);
+  }
+}
+
+// ---------- Ajout d'un fichier ----------
+let pdfjs = null;
+async function chargerPdfjs() {
+  if (!pdfjs) {
+    pdfjs = await import('./vendor/pdfjs/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
+  }
+  return pdfjs;
+}
+
+async function importer(fichier) {
+  const nom = fichier.name || 'document';
+  const type = /\.epub$/i.test(nom) || fichier.type === 'application/epub+zip' ? 'epub'
+    : /\.pdf$/i.test(nom) || fichier.type === 'application/pdf' ? 'pdf' : null;
+  if (!type) { messageCourt('Format non pris en charge : choisis un PDF ou un EPUB.', true); return; }
+  const id = biblio.idPour(nom, fichier.size);
+  const deja = (await biblio.lister()).find((d) => d.id === id);
+  if (deja) { messageCourt('Ce document est déjà dans ta bibliothèque.'); ouvrirDocument(id, false); return; }
+  attente(`Lecture de « ${nom} »…`);
+  try {
+    const buf = await fichier.arrayBuffer();
+    const lu = type === 'epub'
+      ? await lireEpub(buf, { JSZip: window.JSZip, DOMParser })
+      : await lirePdf(buf, await chargerPdfjs());
+    const d = construireDocument(lu, { nomFichier: nom, type });
+    if (!d.phrases.length) throw new Error('Aucun texte lisible dans ce document.');
+    await biblio.ajouter(id, d, { taille: fichier.size, nomFichier: nom });
+    attente(null);
+    messageCourt(`Ajouté : ${d.titre} (${d.langue === 'es' ? 'espagnol' : 'français'})`);
+    ouvrirDocument(id, false);
+  } catch (e) {
+    attente(null);
+    messageCourt(e.message || 'Impossible de lire ce fichier.', true);
+  }
+}
+
+// ---------- Lecteur ----------
+async function ouvrirDocument(id, lancer) {
+  const d = await biblio.ouvrir(id);
+  if (!d) { messageCourt('Document introuvable.', true); return; }
+  doc = d;
+  let pos = d.position || 0;
+  try { const p = await Lecteur.position({ docId: id }); if (p && p.index >= 0) pos = p.index; } catch { }
+  if (pos >= d.phrases.length) pos = 0; // terminé : on repart du début
+  index = pos;
+  const etat = await Lecteur.state().catch(() => ({}));
+  enLecture = !!(etat.playing && etat.docId === id);
+  if (enLecture && etat.index >= 0) index = etat.index;
+  await biblio.majMeta(id, { ouvert: Date.now(), position: index });
+  afficherVue('lecteur');
+  afficherLecture();
+  if (lancer && !enLecture) lire();
+}
+
+function afficherLecture() {
+  if (!doc) return;
+  const total = doc.phrases.length;
+  const c = chapitreDe(doc, index);
+  $('lChapitre').textContent = doc.chapitres[c] ? doc.chapitres[c].titre : '';
+  const zone = $('lTexte');
+  zone.textContent = '';
+  for (let i = Math.max(0, index - 1); i < Math.min(total, index + 6); i++) {
+    const p = document.createElement('p');
+    p.textContent = doc.phrases[i];
+    if (i === index) p.className = 'courante';
+    zone.append(p);
+  }
+  const cour = zone.querySelector('.courante');
+  if (cour) zone.scrollTop = Math.max(0, cour.offsetTop - zone.offsetTop - 12);
+  $('lJauge').style.width = (total ? (index / total) * 100 : 0) + '%';
+  $('lPos').textContent = `Phrase ${Math.min(index + 1, total)} / ${total} · ${total ? Math.round((index / total) * 100) : 0} %`;
+  $('bLire').textContent = enLecture ? '⏸' : '▶';
+  $('bLire').setAttribute('aria-label', enLecture ? 'Pause' : 'Lecture');
+}
+
+function memoriserPosition() {
+  if (!doc) return;
+  clearTimeout(sauvegardeEnAttente);
+  const id = doc.id, pos = index;
+  sauvegardeEnAttente = setTimeout(() => biblio.majMeta(id, { position: pos, fini: false }), 800);
+}
+
+async function lire() {
+  if (!doc) return;
+  const etat = await Lecteur.state().catch(() => ({}));
+  if (etat.docId === doc.id && (etat.playing || etat.index >= 0) && etat.docId) {
+    await Lecteur.toggle();
+    return;
+  }
+  try {
+    await Lecteur.start({
+      sentences: doc.phrases, index, lang: langTag(doc.langue), rate: vitesse(),
+      loop: false, title: doc.titre, docId: doc.id,
+    });
+  } catch (e) { messageCourt(e.message || 'Lecture impossible', true); }
+}
+
+async function allerA(i, lancer) {
+  if (!doc) return;
+  index = Math.max(0, Math.min(i, doc.phrases.length - 1));
+  afficherLecture();
+  memoriserPosition();
+  const etat = await Lecteur.state().catch(() => ({}));
+  if (etat.docId === doc.id) await Lecteur.seek({ index });
+  if (lancer && !enLecture) {
+    if (etat.docId === doc.id) await Lecteur.toggle(); else await lire();
+  }
+}
+
+function ouvrirSommaire() {
+  if (!doc) return;
+  const ol = $('listeSommaire');
+  ol.textContent = '';
+  const actuel = chapitreDe(doc, index);
+  doc.chapitres.forEach((c, i) => {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.textContent = c.titre;
+    if (i === actuel) b.className = 'actuel';
+    b.onclick = () => { $('sommaire').hidden = true; allerA(c.debut, true); };
+    li.append(b);
+    ol.append(li);
+  });
+  $('sommaire').hidden = false;
+  const a = ol.querySelector('.actuel');
+  if (a) a.scrollIntoView({ block: 'center' });
+}
+
+// ---------- Réglages ----------
+async function rafraichirReglages() {
+  $('version').textContent = 'v' + VERSION;
+  try {
+    const i = await Lecteur.info();
+    $('iMoteur').textContent = i.engine || 'inconnu';
+    $('iMoteur').className = /sherpa/i.test((i.engine || '') + (i.enginePackage || '')) ? 'ok' : 'ko';
+    $('iNotif').textContent = i.notifications ? 'oui' : 'non'; $('iNotif').className = i.notifications ? 'ok' : 'ko';
+    $('iBat').textContent = i.batteryFree ? 'oui' : 'non'; $('iBat').className = i.batteryFree ? 'ok' : 'ko';
+  } catch { $('iMoteur').textContent = 'indisponible'; }
+}
+
+// ---------- Événements du lecteur natif ----------
+Lecteur.addListener('progress', (e) => {
+  if (!doc) return;
+  index = e.index;
+  afficherLecture();
+  memoriserPosition();
+});
+Lecteur.addListener('state', (e) => { enLecture = !!e.playing; afficherLecture(); });
+Lecteur.addListener('end', async () => {
+  enLecture = false;
+  if (doc) { await biblio.majMeta(doc.id, { fini: true, position: doc.phrases.length }); messageCourt('Document terminé.'); }
+  afficherLecture();
+});
+Lecteur.addListener('error', (e) => messageCourt(e.message, true));
+
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || !doc) return;
+  const etat = await Lecteur.state().catch(() => ({}));
+  if (etat.docId === doc.id && etat.index >= 0) { index = etat.index; enLecture = !!etat.playing; afficherLecture(); memoriserPosition(); }
+});
+
+// ---------- Boutons ----------
+$('fichier').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importer(f); };
+$('retour').onclick = () => afficherVue('accueil');
+$('reglages').onclick = () => afficherVue('reglages');
+$('bLire').onclick = () => lire();
+$('bPrec').onclick = () => allerA(index - 1, false);
+$('bSuiv').onclick = () => allerA(index + 1, false);
+$('bSommaire').onclick = ouvrirSommaire;
+$('fermerSommaire').onclick = () => { $('sommaire').hidden = true; };
+$('sommaire').onclick = (e) => { if (e.target.id === 'sommaire') $('sommaire').hidden = true; };
+$('vitesse').value = vitesse();
+$('vitesseVal').textContent = fmtVitesse(vitesse());
+$('vitesse').oninput = () => { $('vitesseVal').textContent = fmtVitesse(Number($('vitesse').value)); };
+$('vitesse').onchange = () => { const v = Number($('vitesse').value); localStorage.setItem('vitesse', v); Lecteur.setRate({ rate: v }); };
+$('bNotif').onclick = async () => { await Lecteur.askNotifications(); rafraichirReglages(); };
+$('bBat').onclick = () => Lecteur.askBattery();
+$('bTts').onclick = () => Lecteur.openTtsSettings().catch(() => messageCourt('Réglages introuvables', true));
+
+// Bouton « retour » d'Android : revenir à l'accueil au lieu de quitter
+if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+  const App = window.Capacitor.registerPlugin('App');
+  App.addListener('backButton', () => {
+    if (!$('sommaire').hidden) $('sommaire').hidden = true;
+    else if (vue !== 'accueil') afficherVue('accueil');
+    else App.minimizeApp(); // la lecture continue en arrière-plan
+  });
+}
+
+// Fichier reçu par « Partager » ou « Ouvrir avec »
+async function verifierFichierPartage() {
+  if (!Lecteur.fichierRecu) return;
+  try {
+    const r = await Lecteur.fichierRecu();
+    if (!r || !r.donnees) return;
+    const bin = atob(r.donnees);
+    const octets = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) octets[i] = bin.charCodeAt(i);
+    await importer(new File([octets], r.nom || 'document', { type: r.type || '' }));
+  } catch (e) { messageCourt(e.message || 'Fichier partagé illisible', true); }
+}
+Lecteur.addListener('fichier', verifierFichierPartage);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) verifierFichierPartage(); });
+
+afficherVue('accueil');
+verifierFichierPartage();

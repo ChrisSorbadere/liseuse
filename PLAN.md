@@ -9,7 +9,7 @@ Fichiers : sonde/index.html, sonde/tts-worker.js (généré depuis src/tts-worke
 Critères couverts : 8.5, 8.14 (voix agréable), questions ouvertes 1 à 3
 Test : tests/t01-sonde.py (chargement voix, enchaînement des phrases, aucune erreur) + test manuel de Chris sur le téléphone (30 min écran éteint, choix des 2 voix)
 Dépend de : —
-- [ ] fait (test automatique OK : FR Siwis 4,2× et ES Sharvard, 0 coupure sur 40 s ; test téléphone en attente)
+- [x] fait (sonde APK : 0 coupure écran éteint sur le téléphone)
 
 ### T2 — Squelette
 But : l'appli s'ouvre, version affichée, manifest, service worker minimal.
@@ -24,7 +24,7 @@ Fichiers : lib/epub.js
 Critères couverts : 8.1, 8.9
 Test : tests/t03-epub.test.js (node --test, EPUB de test FR et ES)
 Dépend de : T2
-- [ ] fait
+- [x] fait (code + tests automatiques ; à valider sur le téléphone)
 
 ### T4 — Extraction PDF
 But : texte dans l'ordre, sans en-têtes, pieds de page ni numéros répétés ; détection d'un PDF sans texte.
@@ -32,7 +32,7 @@ Fichiers : lib/pdf.js
 Critères couverts : 8.3, 8.4
 Test : tests/t04-pdf.test.js (PDF de test avec en-têtes répétés, 2 colonnes, PDF image)
 Dépend de : T2
-- [ ] fait
+- [x] fait (code + tests automatiques ; à valider sur le téléphone)
 
 ### T5 — Détection de la langue
 But : français ou espagnol à partir d'un échantillon de texte.
@@ -40,7 +40,7 @@ Fichiers : lib/langue.js
 Critères couverts : 8.1, 8.2
 Test : tests/t05-langue.test.js
 Dépend de : T2
-- [ ] fait
+- [x] fait (code + tests automatiques ; à valider sur le téléphone)
 
 ### T6 — Moteur de lecture
 But : reprendre la file d'attente de la sonde (réserve d'avance, Media Session, commandes dans la notification), phrase précédente/suivante.
@@ -48,7 +48,7 @@ Fichiers : lib/lecteur.js, app.js
 Critères couverts : 8.1, 8.5, 8.6
 Test : tests/t06-lecteur.spec.js
 Dépend de : T1, T3
-- [ ] fait
+- [x] fait (code + tests automatiques ; à valider sur le téléphone)
 
 ### T7 — Bibliothèque et ajout de fichiers
 But : bouton « + », copie en IndexedDB, liste avec avancement, suppression.
@@ -56,33 +56,33 @@ Fichiers : lib/biblio.js, app.js
 Critères couverts : 8.13
 Test : tests/t07-biblio.spec.js
 Dépend de : T3, T4
-- [ ] fait
+- [x] fait (code + tests automatiques ; à valider sur le téléphone)
 
 ### T8 — Reprise
 But : position (document, chapitre, phrase) sauvegardée ; écran d'accueil « Reprendre ».
 Critères couverts : 8.7
 Test : tests/t08-reprise.spec.js
 Dépend de : T6, T7
-- [ ] fait
+- [x] fait (code + tests automatiques ; à valider sur le téléphone)
 
 ### T9 — Vitesse
 Critères couverts : 8.8
 Test : tests/t09-vitesse.spec.js
 Dépend de : T6
-- [ ] fait
+- [x] fait (code + tests automatiques ; à valider sur le téléphone)
 
 ### T10 — Table des matières
 Critères couverts : 8.9
 Test : tests/t10-tdm.spec.js
 Dépend de : T6
-- [ ] fait
+- [x] fait (code + tests automatiques ; à valider sur le téléphone)
 
 ### T11 — Partager vers Liseuse
 But : réception des PDF/EPUB depuis Gmail ou Drive (share target).
 Critères couverts : 8.10
 Test : tests/t11-partage.spec.js + test sur le téléphone
 Dépend de : T7
-- [ ] fait
+- [x] fait (code + tests automatiques ; à valider sur le téléphone)
 
 ### T12 — Cas limites et hors ligne
 But : premier lancement sans voix (taille annoncée), bibliothèque vide, PDF scanné, mode avion (moteur et voix en cache local).
@@ -107,3 +107,7 @@ Dépend de : résultat de T1 et T11
 - [2026-12-05] Sonde v0.1 sur le téléphone : calcul à 0,9× (un seul cœur), coupures de 8 à 11 s surtout écran éteint. Sonde v0.2 : calcul multi-cœurs (service worker d'isolation) + mode « voix du système » pour tester SherpaTTS (Piper natif).
 - [2026-12-05] Sondes navigateur écartées : Piper web trop lent (0,7× même multi-cœurs) et la voix du système s'arrête dès que Chrome (ou Brave) passe en arrière-plan. Siwis via SherpaTTS validée à l'écoute.
 - [2026-12-05] Nouvelle architecture : APK Capacitor (appli web embarquée dans `app/`) + module natif `ReaderService` (service au premier plan « lecture média ») qui confie les phrases au moteur du téléphone (SherpaTTS). Sonde APK v0.1 avant le reste. T14 devient obligatoire et passe juste après T1.
+- [2026-12-05] Test T5 corrigé : le corps de texte était identique sur toutes les pages (irréaliste) et passait pour un pied de page.
+- [2026-12-05] Tâches T3 à T11 regroupées dans une même livraison (v0.2.0). Tests : tests/t03-texte, t04-epub, t05-pdf (node --test) et tests/t06-appli.py (parcours complet avec un faux lecteur natif).
+- [2026-12-05] Position de lecture enregistrée par le service natif (SharedPreferences) à chaque phrase : elle reste juste même si la page web est endormie écran éteint.
+- [2026-12-05] Sondes web retirées du dépôt (dossiers sonde/, vendor/, src/) : piste abandonnée.

@@ -1,0 +1,71 @@
+// Bibliothèque sur le téléphone (IndexedDB) : documents (phrases, chapitres) et position de lecture.
+const NOM = 'liseuse', VERSION = 1;
+let dbP = null;
+
+function db() {
+  if (!dbP) dbP = new Promise((ok, ko) => {
+    const r = indexedDB.open(NOM, VERSION);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('contenu')) d.createObjectStore('contenu', { keyPath: 'id' });
+    };
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => ko(r.error);
+  });
+  return dbP;
+}
+function tx(stores, mode, fn) {
+  return db().then((d) => new Promise((ok, ko) => {
+    const t = d.transaction(stores, mode);
+    const res = fn(t);
+    t.oncomplete = () => ok(res && 'result' in res ? res.result : res);
+    t.onerror = () => ko(t.error);
+    t.onabort = () => ko(t.error || new Error('Stockage plein ou refusé'));
+  }));
+}
+
+export function idPour(nom, taille) {
+  let h = 2166136261;
+  for (const c of `${nom}|${taille}`) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return 'd' + (h >>> 0).toString(36);
+}
+
+export async function ajouter(id, doc, extra = {}) {
+  const meta = {
+    id, titre: doc.titre, auteur: doc.auteur, type: doc.type, langue: doc.langue,
+    total: doc.phrases.length, chapitres: doc.chapitres.length, position: 0, fini: false,
+    ajoute: Date.now(), ouvert: Date.now(), ...extra,
+  };
+  await tx(['meta', 'contenu'], 'readwrite', (t) => {
+    t.objectStore('meta').put(meta);
+    t.objectStore('contenu').put({ id, phrases: doc.phrases, chapitres: doc.chapitres });
+  });
+  return meta;
+}
+
+export function lister() {
+  return tx(['meta'], 'readonly', (t) => t.objectStore('meta').getAll())
+    .then((l) => l.sort((a, b) => b.ouvert - a.ouvert));
+}
+
+export async function ouvrir(id) {
+  const [meta, contenu] = await Promise.all([
+    tx(['meta'], 'readonly', (t) => t.objectStore('meta').get(id)),
+    tx(['contenu'], 'readonly', (t) => t.objectStore('contenu').get(id)),
+  ]);
+  if (!meta || !contenu) return null;
+  return { ...meta, phrases: contenu.phrases, chapitres: contenu.chapitres };
+}
+
+export async function majMeta(id, champs) {
+  const meta = await tx(['meta'], 'readonly', (t) => t.objectStore('meta').get(id));
+  if (!meta) return null;
+  Object.assign(meta, champs);
+  await tx(['meta'], 'readwrite', (t) => t.objectStore('meta').put(meta));
+  return meta;
+}
+
+export function supprimer(id) {
+  return tx(['meta', 'contenu'], 'readwrite', (t) => { t.objectStore('meta').delete(id); t.objectStore('contenu').delete(id); });
+}

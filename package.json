@@ -1,11 +1,18 @@
 {
   "name": "liseuse",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
+  "type": "module",
   "description": "Liseuse — lecture à voix haute de PDF et EPUB",
   "dependencies": {
     "@capacitor/android": "8.5.3",
+    "@capacitor/app": "^8.1.2",
     "@capacitor/cli": "8.5.3",
     "@capacitor/core": "8.5.3"
+  },
+  "devDependencies": {
+    "jszip": "^3.10.2",
+    "linkedom": "^0.18.15",
+    "pdfjs-dist": "^6.5.438"
   }
 }

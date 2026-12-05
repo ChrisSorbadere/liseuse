@@ -37,6 +37,7 @@ public class ReaderService extends Service implements TextToSpeech.OnInitListene
         void onProgress(int index, long gapMs);
         void onState(boolean playing);
         void onError(String message);
+        void onEnd();
     }
 
     static final String ACTION_START = "liseuse.START";
@@ -53,6 +54,8 @@ public class ReaderService extends Service implements TextToSpeech.OnInitListene
     static float pendingRate = 1f;
     static boolean pendingLoop = false;
     static String pendingTitle = "Liseuse";
+    static String pendingDocId = "";
+    private static final String PREFS = "positions";
 
     static ReaderService instance;
     static Listener listener;
@@ -69,6 +72,7 @@ public class ReaderService extends Service implements TextToSpeech.OnInitListene
     private List<String> sentences = new ArrayList<>();
     private boolean loop = false;
     private String title = "Liseuse";
+    private String docId = "";
     private float rate = 1f;
     private int current = 0;    // phrase en cours
     private int enqueued = 0;   // prochaine phrase à confier au moteur (compteur, peut dépasser la taille en boucle)
@@ -115,6 +119,7 @@ public class ReaderService extends Service implements TextToSpeech.OnInitListene
             current = Math.max(0, Math.min(pendingIndex, sentences.size() - 1));
             loop = pendingLoop;
             title = pendingTitle;
+            docId = pendingDocId;
             rate = pendingRate;
             statStart = System.currentTimeMillis();
             statCount = 0; statGaps = 0; statMaxGap = 0; lastDone = 0;
@@ -199,6 +204,7 @@ public class ReaderService extends Service implements TextToSpeech.OnInitListene
         if (gap > 1000) statGaps++;
         lastDone = 0;
         int idx = sentences.isEmpty() ? 0 : seq % sentences.size();
+        savePosition(this, docId, idx);
         if (listener != null) listener.onProgress(idx, gap);
     }
 
@@ -210,9 +216,12 @@ public class ReaderService extends Service implements TextToSpeech.OnInitListene
         current = seq + 1;
         if (!loop && current >= sentences.size()) {
             playing = false;
+            current = sentences.size() - 1;
+            savePosition(this, docId, sentences.size()); // document terminé
             releaseLocks();
             updateSession();
             emitState();
+            if (listener != null) listener.onEnd();
             return;
         }
         fill();
@@ -233,6 +242,24 @@ public class ReaderService extends Service implements TextToSpeech.OnInitListene
         if (playing || sentences.isEmpty()) return;
         playFrom(sentences.isEmpty() ? 0 : current % sentences.size());
     }
+
+    void seek(int index) {
+        if (sentences.isEmpty()) return;
+        int i = Math.max(0, Math.min(index, sentences.size() - 1));
+        savePosition(this, docId, i);
+        if (playing) playFrom(i); else { current = i; if (listener != null) listener.onProgress(i, 0); }
+    }
+
+    static void savePosition(Context ctx, String id, int index) {
+        if (id == null || id.isEmpty()) return;
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(id, index).apply();
+    }
+
+    static int loadPosition(Context ctx, String id) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(id, -1);
+    }
+
+    static String currentDocId() { return instance != null ? instance.docId : ""; }
 
     void setRate(float r) {
         rate = r;
