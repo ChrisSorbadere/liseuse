@@ -4,6 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Liseuse — sonde voix</title>
+<script>
+// Active l'isolation (calcul multi-cœurs) via un service worker, puis recharge une seule fois.
+if (!self.crossOriginIsolated && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./coi-sw.js').then((r) => {
+    const reload = () => { if (!sessionStorage.getItem('coi-reload')) { sessionStorage.setItem('coi-reload', '1'); location.reload(); } };
+    if (navigator.serviceWorker.controller) reload();
+    else navigator.serviceWorker.addEventListener('controllerchange', reload);
+  });
+} else { sessionStorage.removeItem('coi-reload'); }
+</script>
 <style>
   :root { color-scheme: dark; --bg:#14161a; --card:#1e2127; --txt:#e8e6e1; --muted:#9aa0a8; --acc:#e0a458; --ok:#7bc47f; --bad:#e07a6a; }
   * { box-sizing: border-box; }
@@ -33,10 +43,20 @@
 </head>
 <body>
 <h1>Liseuse — sonde voix</h1>
-<div class="ver">Sonde v0.1 — test de la voix et de l'écoute écran éteint</div>
+<div class="ver">Sonde v0.2 — test de la voix et de l'écoute écran éteint</div>
 
 <section>
-  <h2>1. Voix</h2>
+  <h2>1. Moteur</h2>
+  <label for="engine">Qui calcule la voix ?</label>
+  <select id="engine">
+    <option value="piper">Piper dans la page (multi-cœurs)</option>
+    <option value="system">Voix du système (SherpaTTS)</option>
+  </select>
+  <p class="help" id="coreInfo"></p>
+</section>
+
+<section id="piperBox">
+  <h2>2. Voix</h2>
   <label for="voice">Voix à tester</label>
   <select id="voice">
     <optgroup label="Français">
@@ -59,15 +79,22 @@
   <p class="help" id="loadInfo">Premier chargement : téléchargement du modèle (20 à 120 Mo selon la voix), ensuite gardé sur le téléphone.</p>
 </section>
 
+<section id="sysBox" hidden>
+  <h2>2. Voix du système</h2>
+  <label for="sysVoice">Voix installées (français et espagnol)</label>
+  <select id="sysVoice"></select>
+  <p class="help">Installe SherpaTTS (F-Droid), ajoute les voix Piper fr_FR-siwis-medium et es_ES-davefx-medium, puis choisis SherpaTTS comme moteur préféré dans Réglages › Accessibilité › Synthèse vocale. Recharge ensuite cette page.</p>
+</section>
+
 <section>
-  <h2>2. Texte</h2>
+  <h2>3. Texte</h2>
   <label for="text">Texte lu (modifiable, tu peux coller un extrait de tes documents)</label>
   <textarea id="text"></textarea>
   <div class="row"><button id="sample">Remettre le texte d'exemple</button></div>
 </section>
 
 <section>
-  <h2>3. Écoute</h2>
+  <h2>4. Écoute</h2>
   <label for="rate">Vitesse : <b id="rateVal">1,0×</b></label>
   <input id="rate" type="range" min="0.7" max="1.8" step="0.1" value="1" style="width:100%">
   <div class="row">
@@ -78,7 +105,7 @@
 </section>
 
 <section>
-  <h2>4. Mesures</h2>
+  <h2>5. Mesures</h2>
   <div class="stats">
     <span>Durée d'écoute</span><span id="sElapsed">—</span>
     <span>Phrases lues</span><span id="sCount">—</span>
@@ -88,7 +115,7 @@
     <span>Plus longue coupure</span><span id="sMax">—</span>
   </div>
   <div id="log"></div>
-  <p class="help">« Vitesse de calcul » : 5× veut dire qu'une phrase de 5 s est calculée en 1 s. Il faut nettement plus de 1×.</p>
+  <p class="help">Avec la voix du système, la vitesse de calcul n'est pas mesurable : seules les coupures comptent. « Vitesse de calcul » : 5× veut dire qu'une phrase de 5 s est calculée en 1 s. Il faut nettement plus de 1×.</p>
 </section>
 
 <script>
@@ -113,7 +140,20 @@ let pending = 0;           // requêtes en cours (une à la fois)
 let st = null;             // statistiques
 const BUFFER_TARGET = 90;  // secondes d'avance visées
 
-function lang() { return $('voice').value.slice(0, 2); }
+function engine() { return $('engine').value; }
+function lang() {
+  if (engine() === 'system') { const v = sysVoices()[$('sysVoice').value]; return v ? v.lang.slice(0, 2) : 'fr'; }
+  return $('voice').value.slice(0, 2);
+}
+function sysVoices() { return speechSynthesis.getVoices().filter((v) => /^(fr|es)/i.test(v.lang)); }
+function fillSysVoices() {
+  const sel = $('sysVoice'); const keep = sel.value;
+  sel.textContent = '';
+  sysVoices().forEach((v, i) => { const o = document.createElement('option'); o.value = i; o.textContent = `${v.name} (${v.lang})${v.localService ? '' : ' — en ligne'}`; sel.append(o); });
+  if (!sel.options.length) { const o = document.createElement('option'); o.textContent = 'Aucune voix française ou espagnole trouvée'; o.value = ''; sel.append(o); }
+  else if (keep && sel.options[keep]) sel.value = keep;
+  if (engine() === 'system') $('play').disabled = running || !sel.value;
+}
 function log(msg, cls) {
   const d = new Date().toLocaleTimeString('fr-FR');
   const line = document.createElement('div');
@@ -134,11 +174,11 @@ function render() {
   $('sElapsed').textContent = fmt(el);
   $('sCount').textContent = st.count;
   $('sRtf').textContent = st.genMs ? (st.genAudio / (st.genMs / 1000)).toFixed(1).replace('.', ',') + '×' : '—';
-  $('sBuf').textContent = Math.round(buffered()) + ' s';
+  $('sBuf').textContent = engine() === 'system' ? '—' : Math.round(buffered()) + ' s';
   $('sGaps').textContent = st.gaps;
   $('sGaps').className = st.gaps ? 'bad' : 'ok';
   $('sMax').textContent = (st.maxGap / 1000).toFixed(1).replace('.', ',') + ' s';
-  try { localStorage.setItem('sonde-stats', JSON.stringify({ ...st, elapsed: el, voiceId })); } catch {}
+  try { localStorage.setItem('sonde-stats', JSON.stringify({ ...st, elapsed: el, voiceId: engine() === 'system' ? 'système' : voiceId })); } catch {}
 }
 
 function fill() {
@@ -217,10 +257,11 @@ $('rate').oninput = () => { audio.playbackRate = Number($('rate').value); $('rat
 function start() {
   sentences = splitSentences($('text').value);
   if (!sentences.length) { log('Aucun texte à lire', 'bad'); return; }
-  running = true; nextIdx = 0; queue.length = 0; endedAt = 0; waiting = true;
+  running = true; nextIdx = 0; queue.length = 0; endedAt = 0; waiting = true; sysEndedAt = 0;
   audio.removeAttribute('src');
   st = { start: Date.now(), count: 0, gaps: 0, maxGap: 0, genMs: 0, genAudio: 0 };
   $('play').disabled = true; $('stop').disabled = false;
+  if (engine() === 'system') { log(`Début (voix du système) : ${sentences.length} phrases, en boucle`); sysNext(); timer = setInterval(render, 1000); return; }
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({ title: 'Sonde voix', artist: 'Liseuse', album: voiceId });
     navigator.mediaSession.setActionHandler('pause', () => { audio.pause(); });
@@ -237,11 +278,42 @@ function stop() {
   running = false;
   st.elapsed = (Date.now() - st.start) / 1000;
   audio.pause();
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
   queue.splice(0).forEach((q) => URL.revokeObjectURL(q.url));
   clearInterval(timer); render();
   $('play').disabled = !ready; $('stop').disabled = true;
   log(`Arrêt après ${fmt(st.elapsed)} — ${st.count} phrases, ${st.gaps} coupure(s)`);
 }
+let sysEndedAt = 0;
+function sysNext() {
+  if (!running) return;
+  if (nextIdx >= sentences.length) nextIdx = 0;
+  const u = new SpeechSynthesisUtterance(sentences[nextIdx++]);
+  const v = sysVoices()[$('sysVoice').value];
+  if (v) { u.voice = v; u.lang = v.lang; }
+  u.rate = Number($('rate').value);
+  u.onstart = () => {
+    if (sysEndedAt) {
+      const gap = Date.now() - sysEndedAt;
+      if (gap > st.maxGap) st.maxGap = gap;
+      if (gap > 1000) { st.gaps++; log(`Coupure de ${(gap / 1000).toFixed(1)} s`, 'bad'); }
+      sysEndedAt = 0;
+    }
+  };
+  u.onend = () => { if (!running) return; st.count++; sysEndedAt = Date.now(); sysNext(); };
+  u.onerror = (e) => { if (running && e.error !== 'interrupted' && e.error !== 'canceled') { log('Erreur voix : ' + e.error, 'bad'); sysEndedAt = Date.now(); setTimeout(sysNext, 500); } };
+  speechSynthesis.speak(u);
+}
+$('engine').onchange = () => {
+  stop();
+  const sys = engine() === 'system';
+  $('piperBox').hidden = sys; $('sysBox').hidden = !sys;
+  if (sys) fillSysVoices(); else $('play').disabled = !ready;
+  $('text').value = SAMPLES[lang()];
+};
+$('sysVoice').onchange = () => { $('text').value = SAMPLES[lang()]; };
+if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = fillSysVoices;
+$('coreInfo').textContent = `Cœurs disponibles : ${navigator.hardwareConcurrency || '?'} — calcul multi-cœurs ${self.crossOriginIsolated ? 'activé' : 'NON activé (recharge la page)'}.`;
 $('play').onclick = start;
 $('stop').onclick = stop;
 

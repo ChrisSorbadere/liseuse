@@ -104,3 +104,4 @@ Dépend de : résultat de T1 et T11
 ## Écarts
 - [2026-12-05] Kokoro n'est pas comparé : sa version navigateur (kokoro-js) ne propose que des voix anglaises. Comparaison faite entre voix Piper FR et ES.
 - [2026-12-05] Les nouvelles PWA ne s'installent pas sur le téléphone : la sonde s'utilise directement dans un onglet Chrome (ou raccourci d'écran d'accueil). L'APK n'est prévue qu'en T14 si besoin.
+- [2026-12-05] Sonde v0.1 sur le téléphone : calcul à 0,9× (un seul cœur), coupures de 8 à 11 s surtout écran éteint. Sonde v0.2 : calcul multi-cœurs (service worker d'isolation) + mode « voix du système » pour tester SherpaTTS (Piper natif).
