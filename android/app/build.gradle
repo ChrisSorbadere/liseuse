@@ -18,10 +18,10 @@ android {
     }
     signingConfigs {
         release {
-            // Clé fournie par GitHub Actions (secrets ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD), même clé que Alarmes et Cabas
+            // Clé fournie par GitHub Actions (secrets ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD), clé propre à Liseuse
             storeFile file("release.jks")
             storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-            keyAlias "alarmes"
+            keyAlias "liseuse"
             keyPassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
         }
     }
