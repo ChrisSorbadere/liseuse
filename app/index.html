@@ -30,7 +30,7 @@
 </head>
 <body>
 <h1>Liseuse — sonde APK</h1>
-<div class="ver">Sonde APK v0.1 — lecture native écran éteint</div>
+<div class="ver">Sonde APK v0.2 — lecture native écran éteint</div>
 
 <section>
   <h2>1. Préparation</h2>
@@ -82,6 +82,7 @@
   <div id="log"></div>
 </section>
 
+<script src="capacitor.js"></script>
 <script>
 const SAMPLES = {
   fr: `Le matin, la ville se réveille lentement. Les premiers cafés ouvrent leurs volets, et l'odeur du pain chaud se mêle à celle de la pluie de la nuit. Sur la place, un marchand installe ses cagettes de pommes, de poires et de châtaignes. Un vieil homme traverse en tenant son chien en laisse ; il salue le marchand d'un signe de tête, comme chaque jour depuis des années.
@@ -93,7 +94,8 @@ Hacia el mediodía, el sol por fin atraviesa las nubes. Las terrazas se llenan y
 };
 const $ = (id) => document.getElementById(id);
 const Cap = window.Capacitor;
-const Reader = Cap && Cap.registerPlugin ? Cap.registerPlugin('Reader') : null;
+const isNative = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
+const Reader = isNative ? Cap.registerPlugin('Reader') : null;
 
 function log(msg, cls) {
   const line = document.createElement('div');
