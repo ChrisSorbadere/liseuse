@@ -43,7 +43,7 @@ if (!self.crossOriginIsolated && 'serviceWorker' in navigator) {
 </head>
 <body>
 <h1>Liseuse — sonde voix</h1>
-<div class="ver">Sonde v0.2 — test de la voix et de l'écoute écran éteint</div>
+<div class="ver">Sonde v0.3 — test de la voix et de l'écoute écran éteint</div>
 
 <section>
   <h2>1. Moteur</h2>
@@ -83,6 +83,7 @@ if (!self.crossOriginIsolated && 'serviceWorker' in navigator) {
   <h2>2. Voix du système</h2>
   <label for="sysVoice">Voix installées (français et espagnol)</label>
   <select id="sysVoice"></select>
+  <p class="help" id="sysInfo"></p>
   <p class="help">Installe SherpaTTS (F-Droid), ajoute les voix Piper fr_FR-siwis-medium et es_ES-davefx-medium, puis choisis SherpaTTS comme moteur préféré dans Réglages › Accessibilité › Synthèse vocale. Recharge ensuite cette page.</p>
 </section>
 
@@ -145,14 +146,21 @@ function lang() {
   if (engine() === 'system') { const v = sysVoices()[$('sysVoice').value]; return v ? v.lang.slice(0, 2) : 'fr'; }
   return $('voice').value.slice(0, 2);
 }
-function sysVoices() { return speechSynthesis.getVoices().filter((v) => /^(fr|es)/i.test(v.lang)); }
+function sysVoices() {
+  // Voix par défaut (moteur préféré du téléphone) + voix FR/ES annoncées par Chrome.
+  const list = [{ name: 'Moteur du téléphone — français', lang: 'fr-FR', localService: true, def: true },
+                { name: 'Moteur du téléphone — espagnol', lang: 'es-ES', localService: true, def: true }];
+  if ('speechSynthesis' in window) speechSynthesis.getVoices().filter((v) => /^(fr|es)/i.test(v.lang)).forEach((v) => list.push(v));
+  return list;
+}
 function fillSysVoices() {
   const sel = $('sysVoice'); const keep = sel.value;
   sel.textContent = '';
   sysVoices().forEach((v, i) => { const o = document.createElement('option'); o.value = i; o.textContent = `${v.name} (${v.lang})${v.localService ? '' : ' — en ligne'}`; sel.append(o); });
-  if (!sel.options.length) { const o = document.createElement('option'); o.textContent = 'Aucune voix française ou espagnole trouvée'; o.value = ''; sel.append(o); }
-  else if (keep && sel.options[keep]) sel.value = keep;
-  if (engine() === 'system') $('play').disabled = running || !sel.value;
+  if (keep && sel.options[keep]) sel.value = keep;
+  const n = 'speechSynthesis' in window ? speechSynthesis.getVoices().length : 0;
+  $('sysInfo').textContent = `Voix annoncées par Chrome : ${n}.`;
+  if (engine() === 'system') $('play').disabled = running;
 }
 function log(msg, cls) {
   const d = new Date().toLocaleTimeString('fr-FR');
@@ -290,7 +298,7 @@ function sysNext() {
   if (nextIdx >= sentences.length) nextIdx = 0;
   const u = new SpeechSynthesisUtterance(sentences[nextIdx++]);
   const v = sysVoices()[$('sysVoice').value];
-  if (v) { u.voice = v; u.lang = v.lang; }
+  if (v) { if (!v.def) u.voice = v; u.lang = v.lang; }
   u.rate = Number($('rate').value);
   u.onstart = () => {
     if (sysEndedAt) {
