@@ -1,2 +1,6 @@
 node_modules/
 __pycache__/
+android/app/release.jks
+android/.gradle/
+android/build/
+android/app/build/

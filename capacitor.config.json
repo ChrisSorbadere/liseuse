@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.chrissorbadere.liseuse",
+  "appName": "Liseuse",
+  "webDir": "app",
+  "android": { "allowMixedContent": false }
+}

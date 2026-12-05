@@ -1,0 +1,11 @@
+{
+  "name": "liseuse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Liseuse — lecture à voix haute de PDF et EPUB",
+  "dependencies": {
+    "@capacitor/android": "8.5.3",
+    "@capacitor/cli": "8.5.3",
+    "@capacitor/core": "8.5.3"
+  }
+}

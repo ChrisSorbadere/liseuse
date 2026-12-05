@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Liseuse — sonde APK</title>
+<style>
+  :root { color-scheme: dark; --bg:#14161a; --card:#1e2127; --txt:#e8e6e1; --muted:#9aa0a8; --acc:#e0a458; --ok:#7bc47f; --bad:#e07a6a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 16px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--txt); padding:16px; padding-top:max(16px, env(safe-area-inset-top)); max-width:640px; margin-inline:auto; }
+  h1 { font-size:1.3rem; margin:0 0 4px; }
+  .ver { color:var(--muted); font-size:.8rem; }
+  section { background:var(--card); border-radius:12px; padding:14px; margin:14px 0; }
+  h2 { font-size:1rem; margin:0 0 10px; color:var(--acc); }
+  label { display:block; font-size:.9rem; color:var(--muted); margin:8px 0 4px; }
+  select, textarea, button { font:inherit; color:inherit; }
+  select, textarea { width:100%; background:#111317; border:1px solid #333842; border-radius:8px; padding:10px; }
+  textarea { min-height:120px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  button { min-height:44px; padding:0 16px; border-radius:10px; border:0; background:#2c313a; transition: transform 150ms ease-out, background-color 150ms ease-out; }
+  button.main { background:var(--acc); color:#1a1408; font-weight:600; }
+  button:active { transform: scale(0.96); }
+  button:focus-visible, select:focus-visible, textarea:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+  .stats { display:grid; grid-template-columns: 1fr auto; gap:4px 12px; font-variant-numeric: tabular-nums; }
+  .stats span:nth-child(odd) { color:var(--muted); }
+  .ok { color:var(--ok); } .bad { color:var(--bad); }
+  #log { font: 12px/1.4 ui-monospace, monospace; color:var(--muted); white-space:pre-wrap; max-height:160px; overflow:auto; margin-top:8px; }
+  p.help { color:var(--muted); font-size:.9rem; margin:6px 0 0; }
+</style>
+</head>
+<body>
+<h1>Liseuse — sonde APK</h1>
+<div class="ver">Sonde APK v0.1 — lecture native écran éteint</div>
+
+<section>
+  <h2>1. Préparation</h2>
+  <div class="stats">
+    <span>Moteur vocal</span><span id="iEngine">—</span>
+    <span>Notifications</span><span id="iNotif">—</span>
+    <span>Batterie sans restriction</span><span id="iBat">—</span>
+  </div>
+  <div class="row">
+    <button id="bNotif">Autoriser les notifications</button>
+    <button id="bBat">Batterie : sans restriction</button>
+    <button id="bTts">Réglages voix</button>
+  </div>
+  <p class="help">Le moteur doit être SherpaTTS. Autorise les notifications (commandes de lecture) et retire la restriction de batterie.</p>
+</section>
+
+<section>
+  <h2>2. Texte</h2>
+  <label for="lang">Langue</label>
+  <select id="lang">
+    <option value="fr-FR">Français (Siwis)</option>
+    <option value="es-ES">Español (Davefx)</option>
+  </select>
+  <label for="text">Texte lu en boucle</label>
+  <textarea id="text"></textarea>
+</section>
+
+<section>
+  <h2>3. Écoute</h2>
+  <label for="rate">Vitesse : <b id="rateVal">1,0×</b></label>
+  <input id="rate" type="range" min="0.7" max="1.8" step="0.1" value="1" style="width:100%">
+  <div class="row">
+    <button id="bPlay" class="main">Lecture continue</button>
+    <button id="bToggle">Pause / reprise</button>
+    <button id="bStop">Arrêter</button>
+  </div>
+  <p class="help">Lance la lecture, verrouille le téléphone 30 minutes, puis reviens ici. Pause et arrêt marchent aussi depuis la notification.</p>
+</section>
+
+<section>
+  <h2>4. Mesures</h2>
+  <div class="stats">
+    <span>État</span><span id="sState">—</span>
+    <span>Durée d'écoute</span><span id="sElapsed">—</span>
+    <span>Phrases lues</span><span id="sCount">—</span>
+    <span>Coupures (&gt; 1 s)</span><span id="sGaps">—</span>
+    <span>Plus longue coupure</span><span id="sMax">—</span>
+  </div>
+  <div id="log"></div>
+</section>
+
+<script>
+const SAMPLES = {
+  fr: `Le matin, la ville se réveille lentement. Les premiers cafés ouvrent leurs volets, et l'odeur du pain chaud se mêle à celle de la pluie de la nuit. Sur la place, un marchand installe ses cagettes de pommes, de poires et de châtaignes. Un vieil homme traverse en tenant son chien en laisse ; il salue le marchand d'un signe de tête, comme chaque jour depuis des années.
+Plus loin, les élèves arrivent devant le collège. Certains révisent encore leur leçon d'histoire, d'autres comparent les résultats du match de la veille. Le professeur, lui, relit ses notes : aujourd'hui, il parlera des grandes découvertes, de ces navigateurs qui ont quitté les ports d'Europe sans savoir exactement ce qu'ils trouveraient de l'autre côté de l'océan.
+Vers midi, le soleil perce enfin les nuages. Les terrasses se remplissent, les conversations s'animent. On parle du prix des loyers, des vacances qui approchent, d'un livre qu'on a aimé. Puis l'après-midi s'étire, tranquille, jusqu'à ce que les lampadaires s'allument un à un.`,
+  es: `Por la mañana, la ciudad despierta despacio. Los primeros cafés abren sus persianas y el olor a pan recién hecho se mezcla con el de la lluvia de la noche. En la plaza, un vendedor coloca sus cajas de manzanas, peras y castañas. Un anciano cruza con su perro y saluda al vendedor con un gesto, como cada día desde hace años.
+Más lejos, los alumnos llegan al instituto. Algunos repasan todavía la lección de historia; otros comentan el partido de la víspera. El profesor relee sus apuntes: hoy hablará de los grandes descubrimientos, de aquellos navegantes que salieron de los puertos de Europa sin saber muy bien qué encontrarían al otro lado del océano.
+Hacia el mediodía, el sol por fin atraviesa las nubes. Las terrazas se llenan y las conversaciones se animan. Se habla del precio de los alquileres, de las vacaciones que se acercan, de un libro que ha gustado. Después, la tarde se alarga, tranquila, hasta que las farolas se encienden una a una.`
+};
+const $ = (id) => document.getElementById(id);
+const Cap = window.Capacitor;
+const Reader = Cap && Cap.registerPlugin ? Cap.registerPlugin('Reader') : null;
+
+function log(msg, cls) {
+  const line = document.createElement('div');
+  line.textContent = `${new Date().toLocaleTimeString('fr-FR')}  ${msg}`;
+  if (cls) line.className = cls;
+  $('log').prepend(line);
+}
+function fmt(ms) { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`; }
+function splitSentences(t) {
+  return (t.replace(/\s+/g, ' ').match(/[^.!?…;:]+[.!?…;:]*["»”)]*\s*/g) || [])
+    .map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
+}
+function yesNo(el, v) { el.textContent = v ? 'oui' : 'non'; el.className = v ? 'ok' : 'bad'; }
+
+async function refreshInfo() {
+  if (!Reader) { $('iEngine').textContent = 'appli web seule (pas d\'APK)'; return; }
+  const i = await Reader.info();
+  $('iEngine').textContent = i.engine;
+  $('iEngine').className = /sherpa/i.test(i.engine + i.enginePackage) ? 'ok' : 'bad';
+  yesNo($('iNotif'), i.notifications);
+  yesNo($('iBat'), i.batteryFree);
+}
+async function refreshState() {
+  if (!Reader) return;
+  const s = await Reader.state();
+  $('sState').textContent = s.playing ? 'lecture' : 'arrêt / pause';
+  $('sElapsed').textContent = fmt(s.elapsed);
+  $('sCount').textContent = s.count;
+  $('sGaps').textContent = s.gaps;
+  $('sGaps').className = s.gaps ? 'bad' : 'ok';
+  $('sMax').textContent = (s.maxGap / 1000).toFixed(1).replace('.', ',') + ' s';
+}
+
+$('lang').onchange = () => { $('text').value = SAMPLES[$('lang').value.slice(0, 2)]; };
+$('rate').oninput = () => {
+  const r = Number($('rate').value);
+  $('rateVal').textContent = r.toFixed(1).replace('.', ',') + '×';
+};
+$('rate').onchange = () => { if (Reader) Reader.setRate({ rate: Number($('rate').value) }); };
+
+$('bPlay').onclick = async () => {
+  if (!Reader) return log('Cette page doit être ouverte dans l\'APK', 'bad');
+  const sentences = splitSentences($('text').value);
+  try {
+    await Reader.start({ sentences, index: 0, lang: $('lang').value, rate: Number($('rate').value), loop: true, title: 'Sonde Liseuse' });
+    log(`Début : ${sentences.length} phrases, en boucle (${$('lang').value})`);
+  } catch (e) { log('Erreur : ' + e.message, 'bad'); }
+};
+$('bToggle').onclick = () => Reader && Reader.toggle();
+$('bStop').onclick = () => Reader && Reader.stop();
+$('bNotif').onclick = async () => { if (Reader) { await Reader.askNotifications(); refreshInfo(); } };
+$('bBat').onclick = () => Reader && Reader.askBattery();
+$('bTts').onclick = () => Reader && Reader.openTtsSettings().catch((e) => log(e.message, 'bad'));
+
+if (Reader) {
+  Reader.addListener('progress', (e) => { if (e.gap > 1000) log(`Coupure de ${(e.gap / 1000).toFixed(1)} s`, 'bad'); });
+  Reader.addListener('state', (e) => { log(e.playing ? 'Lecture' : 'Pause / arrêt'); refreshState(); });
+  Reader.addListener('error', (e) => log('Erreur : ' + e.message, 'bad'));
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshInfo(); refreshState(); } });
+setInterval(() => { if (!document.hidden) refreshState(); }, 1000);
+
+$('text').value = SAMPLES.fr;
+refreshInfo(); refreshState();
+</script>
+</body>
+</html>
