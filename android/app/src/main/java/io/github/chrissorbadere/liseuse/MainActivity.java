@@ -3,6 +3,7 @@ package io.github.chrissorbadere.liseuse;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import java.util.ArrayList;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -22,14 +23,20 @@ public class MainActivity extends BridgeActivity {
     /** Fichier envoyé par « Partager » ou « Ouvrir avec » : mis de côté pour l'appli web. */
     private void recevoir(Intent intent) {
         if (intent == null) return;
-        Uri uri = null;
-        if (Intent.ACTION_SEND.equals(intent.getAction())) {
-            uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-        } else if (Intent.ACTION_VIEW.equals(intent.getAction())) {
-            uri = intent.getData();
+        String action = intent.getAction();
+        boolean recu = false;
+        if (Intent.ACTION_SEND.equals(action)) {
+            Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (uri != null) { ReaderPlugin.fichiersEnAttente.add(uri); recu = true; }
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            ArrayList<Uri> uris = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (uris != null) for (Uri u : uris) if (u != null) { ReaderPlugin.fichiersEnAttente.add(u); recu = true; }
+        } else if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
+            ReaderPlugin.fichiersEnAttente.add(intent.getData());
+            recu = true;
         }
-        if (uri != null) {
-            ReaderPlugin.fichierEnAttente = uri;
+        if (recu) {
+            intent.setAction(Intent.ACTION_MAIN); // évite un 2e import si l'activité est recréée
             ReaderPlugin.signalerFichier();
         }
     }

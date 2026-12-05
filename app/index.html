@@ -26,13 +26,13 @@
     </div>
 
     <label class="ajouter" for="fichier">
-      <span>＋ Ajouter un PDF ou un EPUB</span>
-      <input id="fichier" type="file" accept=".pdf,.epub,application/pdf,application/epub+zip">
+      <span>＋ Ajouter des PDF ou des EPUB</span>
+      <input id="fichier" type="file" multiple accept=".pdf,.epub,application/pdf,application/epub+zip">
     </label>
 
     <h2 class="section">Ma bibliothèque</h2>
     <ul id="liste" class="liste"></ul>
-    <p id="vide" class="vide" hidden>Ta bibliothèque est vide. Ajoute un PDF ou un EPUB avec le bouton ci-dessus.</p>
+    <p id="vide" class="vide" hidden>Ta bibliothèque est vide. Ajoute un ou plusieurs PDF ou EPUB avec le bouton ci-dessus.</p>
   </section>
 
   <!-- Lecteur -->
@@ -70,6 +70,14 @@
         <button id="bTts" class="secondaire">Réglages de la synthèse vocale</button>
       </div>
       <p class="aide">Le moteur doit être SherpaTTS, avec les voix fr_FR-siwis-medium et es_ES-davefx-medium. La restriction de batterie peut couper la lecture écran éteint.</p>
+    </div>
+    <div class="carte">
+      <h2>Mise à jour</h2>
+      <div class="boutons">
+        <button id="bMaj" class="secondaire">Rechercher une mise à jour</button>
+        <button id="bTelecharger" class="principal" hidden>Télécharger la nouvelle version</button>
+      </div>
+      <p id="majEtat" class="aide">Avant d'installer : ferme Liseuse. La nouvelle version s'installe par-dessus, ta bibliothèque est conservée.</p>
     </div>
     <p class="version">Liseuse <span id="version"></span></p>
   </section>

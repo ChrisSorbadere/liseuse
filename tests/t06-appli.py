@@ -23,12 +23,13 @@ FAUX = """
     async setRate({ rate }) { window.appels.push(['rate', rate]); s.rate = rate; },
     async state() { return { playing: s.playing, index: s.index, docId: s.docId }; },
     async position({ docId }) { return { index: pos[docId] ?? -1 }; },
+    async appInfo() { return { version: '0.3.0', build: '10' }; },
     async info() { return { engine: 'SherpaTTS', enginePackage: 'org.woheller69.ttsengine', notifications: true, batteryFree: false }; },
     async askNotifications() {}, async askBattery() {}, async openTtsSettings() {},
-    async fichierRecu() { const f = window.fauxFichier; window.fauxFichier = null; return f || {}; },
+    async fichierRecu() { return (window.fauxFichiers || []).shift() || {}; },
     addListener(n, f) { (ec[n] ||= []).push(f); return Promise.resolve({ remove() {} }); },
   };
-  window.envoyerFichier = (f) => { window.fauxFichier = f; emit('fichier', {}); };
+  window.envoyerFichier = (...f) => { window.fauxFichiers = f; emit('fichier', {}); };
 })();
 """
 ok = 0
@@ -142,5 +143,37 @@ with sync_playwright() as p:
     pg.locator('.doc .ouvrir').first.click(); time.sleep(0.3); pg.screenshot(path='/tmp/lecteur.png')
     pg.click('#bSommaire'); pg.screenshot(path='/tmp/sommaire.png')
     verifie(not erreurs, 'aucune erreur console : ' + '; '.join(erreurs[:3]))
+
+    # Ajout de plusieurs fichiers d'un coup (bibliothèque vidée d'abord)
+    pg.evaluate("indexedDB.deleteDatabase('liseuse')"); pg.reload()
+    expect(pg.locator('#vide')).to_be_visible()
+    pg.set_input_files('#fichier', [os.path.join(FX, f) for f in ['voyage-fr.epub', 'viaje-es.epub', 'rapport.pdf', 'scan.pdf']])
+    expect(pg.locator('#message')).to_contain_text('3 ajoutés', timeout=30000)
+    verifie('1 illisible' in pg.inner_text('#message'), 'import multiple : bilan (3 ajoutés, 1 illisible)')
+    verifie(pg.is_visible('#vAccueil') and pg.locator('.doc').count() == 3, 'import multiple : on reste sur la bibliothèque, 3 documents')
+    pg.set_input_files('#fichier', [os.path.join(FX, f) for f in ['voyage-fr.epub', 'viaje-es.epub']])
+    expect(pg.locator('#message')).to_contain_text('2 déjà', timeout=10000)
+    verifie(pg.locator('.doc').count() == 3, 'import multiple : doublons signalés, rien d’ajouté')
+
+    # Partage de plusieurs fichiers
+    pg.evaluate("indexedDB.deleteDatabase('liseuse')"); pg.reload()
+    expect(pg.locator('#vide')).to_be_visible()
+    b1 = base64.b64encode(open(os.path.join(FX, 'voyage-fr.epub'), 'rb').read()).decode()
+    b2 = base64.b64encode(open(os.path.join(FX, 'rapport.pdf'), 'rb').read()).decode()
+    pg.evaluate("([a, b]) => window.envoyerFichier({ nom: 'a.epub', type: 'application/epub+zip', donnees: a }, { nom: 'b.pdf', type: 'application/pdf', donnees: b })", [b1, b2])
+    expect(pg.locator('#message')).to_contain_text('2 ajoutés', timeout=30000)
+    verifie(pg.locator('.doc').count() == 2, 'partage multiple : 2 documents ajoutés')
+
+    # Mise à jour : version plus récente publiée
+    pg.route('https://api.github.com/repos/ChrisSorbadere/liseuse/releases/latest', lambda r: r.fulfill(json={'tag_name': 'v0.9.0-b99', 'name': 'Liseuse 0.9.0 (build 99)', 'assets': [{'name': 'Liseuse-0.9.0-b99.apk', 'browser_download_url': 'https://github.com/x/Liseuse-0.9.0-b99.apk'}]}))
+    pg.click('#reglages'); pg.click('#bMaj')
+    expect(pg.locator('#majEtat')).to_contain_text('0.9.0', timeout=10000)
+    verifie(pg.is_visible('#bTelecharger'), 'mise à jour disponible : bouton de téléchargement')
+    pg.unroute('https://api.github.com/repos/ChrisSorbadere/liseuse/releases/latest')
+    pg.route('https://api.github.com/repos/ChrisSorbadere/liseuse/releases/latest', lambda r: r.fulfill(json={'tag_name': 'v0.0.1-b1', 'assets': []}))
+    pg.click('#bMaj')
+    expect(pg.locator('#majEtat')).to_contain_text('à jour', timeout=10000)
+    verifie(not pg.is_visible('#bTelecharger'), 'déjà à jour : message, pas de bouton')
+    pg.screenshot(path='/tmp/maj.png')
     b.close()
 print(f'OK — {ok} vérifications')

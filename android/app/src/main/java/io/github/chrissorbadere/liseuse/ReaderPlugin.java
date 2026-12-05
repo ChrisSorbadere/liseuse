@@ -32,7 +32,7 @@ import org.json.JSONException;
 )
 public class ReaderPlugin extends Plugin {
 
-    static Uri fichierEnAttente = null;
+    static final java.util.concurrent.ConcurrentLinkedQueue<Uri> fichiersEnAttente = new java.util.concurrent.ConcurrentLinkedQueue<>();
     private static ReaderPlugin actif = null;
 
     static void signalerFichier() {
@@ -42,8 +42,7 @@ public class ReaderPlugin extends Plugin {
     /** Renvoie le fichier partagé en attente (nom + contenu en base64), ou rien. */
     @PluginMethod
     public void fichierRecu(PluginCall call) {
-        Uri uri = fichierEnAttente;
-        fichierEnAttente = null;
+        Uri uri = fichiersEnAttente.poll();
         JSObject o = new JSObject();
         if (uri == null) { call.resolve(o); return; }
         Context ctx = getContext();

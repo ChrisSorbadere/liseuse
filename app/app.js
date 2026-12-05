@@ -5,7 +5,7 @@ import { construireDocument, chapitreDe } from './lib/document.js';
 import * as biblio from './lib/biblio.js';
 import { obtenirLecteur } from './lib/lecteur.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const $ = (id) => document.getElementById(id);
 const Lecteur = obtenirLecteur();
 
@@ -103,30 +103,61 @@ async function chargerPdfjs() {
   return pdfjs;
 }
 
-async function importer(fichier) {
+function typeDe(fichier) {
+  const nom = fichier.name || '';
+  if (/\.epub$/i.test(nom) || fichier.type === 'application/epub+zip') return 'epub';
+  if (/\.pdf$/i.test(nom) || fichier.type === 'application/pdf') return 'pdf';
+  return null;
+}
+
+// Ajoute un fichier à la bibliothèque. Renvoie { etat: 'ajoute' | 'deja' | 'erreur', id, message }.
+async function ajouterFichier(fichier) {
   const nom = fichier.name || 'document';
-  const type = /\.epub$/i.test(nom) || fichier.type === 'application/epub+zip' ? 'epub'
-    : /\.pdf$/i.test(nom) || fichier.type === 'application/pdf' ? 'pdf' : null;
-  if (!type) { messageCourt('Format non pris en charge : choisis un PDF ou un EPUB.', true); return; }
+  const type = typeDe(fichier);
+  if (!type) return { etat: 'erreur', message: `${nom} : format non pris en charge (PDF ou EPUB seulement)` };
   const id = biblio.idPour(nom, fichier.size);
-  const deja = (await biblio.lister()).find((d) => d.id === id);
-  if (deja) { messageCourt('Ce document est déjà dans ta bibliothèque.'); ouvrirDocument(id, false); return; }
-  attente(`Lecture de « ${nom} »…`);
+  if ((await biblio.lister()).some((d) => d.id === id)) return { etat: 'deja', id };
   try {
     const buf = await fichier.arrayBuffer();
     const lu = type === 'epub'
       ? await lireEpub(buf, { JSZip: window.JSZip, DOMParser })
       : await lirePdf(buf, await chargerPdfjs());
     const d = construireDocument(lu, { nomFichier: nom, type });
-    if (!d.phrases.length) throw new Error('Aucun texte lisible dans ce document.');
+    if (!d.phrases.length) throw new Error('aucun texte lisible');
     await biblio.ajouter(id, d, { taille: fichier.size, nomFichier: nom });
-    attente(null);
-    messageCourt(`Ajouté : ${d.titre} (${d.langue === 'es' ? 'espagnol' : 'français'})`);
-    ouvrirDocument(id, false);
+    return { etat: 'ajoute', id, doc: d };
   } catch (e) {
-    attente(null);
-    messageCourt(e.message || 'Impossible de lire ce fichier.', true);
+    return { etat: 'erreur', message: `${nom} : ${e.message || 'illisible'}` };
   }
+}
+
+// Un fichier : on l'ouvre. Plusieurs : on reste sur la bibliothèque et on affiche un bilan.
+async function importer(fichiers) {
+  fichiers = [...fichiers];
+  if (!fichiers.length) return;
+  if (fichiers.length === 1) {
+    attente(`Lecture de « ${fichiers[0].name || 'document'} »…`);
+    const r = await ajouterFichier(fichiers[0]);
+    attente(null);
+    if (r.etat === 'erreur') { messageCourt(r.message, true); return; }
+    messageCourt(r.etat === 'deja' ? 'Ce document est déjà dans ta bibliothèque.'
+      : `Ajouté : ${r.doc.titre} (${r.doc.langue === 'es' ? 'espagnol' : 'français'})`);
+    ouvrirDocument(r.id, false);
+    return;
+  }
+  const bilan = { ajoute: 0, deja: 0, erreur: [] };
+  for (let i = 0; i < fichiers.length; i++) {
+    attente(`Ajout ${i + 1} / ${fichiers.length} : « ${fichiers[i].name || 'document'} »…`);
+    const r = await ajouterFichier(fichiers[i]);
+    if (r.etat === 'erreur') bilan.erreur.push(r.message); else bilan[r.etat]++;
+  }
+  attente(null);
+  const morceaux = [];
+  if (bilan.ajoute) morceaux.push(`${bilan.ajoute} ajouté${bilan.ajoute > 1 ? 's' : ''}`);
+  if (bilan.deja) morceaux.push(`${bilan.deja} déjà présent${bilan.deja > 1 ? 's' : ''}`);
+  if (bilan.erreur.length) morceaux.push(`${bilan.erreur.length} illisible${bilan.erreur.length > 1 ? 's' : ''}`);
+  messageCourt(morceaux.join(' · ') + (bilan.erreur.length ? ' — ' + bilan.erreur.join(' ; ') : ''), bilan.erreur.length > 0);
+  afficherVue('accueil');
 }
 
 // ---------- Lecteur ----------
@@ -223,7 +254,7 @@ function ouvrirSommaire() {
 
 // ---------- Réglages ----------
 async function rafraichirReglages() {
-  $('version').textContent = 'v' + VERSION;
+  infoAppli().then((i) => { $('version').textContent = `${i.version} (build ${i.build})`; }).catch(() => { $('version').textContent = VERSION; });
   try {
     const i = await Lecteur.info();
     $('iMoteur').textContent = i.engine || 'inconnu';
@@ -231,6 +262,44 @@ async function rafraichirReglages() {
     $('iNotif').textContent = i.notifications ? 'oui' : 'non'; $('iNotif').className = i.notifications ? 'ok' : 'ko';
     $('iBat').textContent = i.batteryFree ? 'oui' : 'non'; $('iBat').className = i.batteryFree ? 'ok' : 'ko';
   } catch { $('iMoteur').textContent = 'indisponible'; }
+}
+
+// ---------- Mise à jour ----------
+const DEPOT = 'ChrisSorbadere/liseuse';
+async function infoAppli() {
+  if (Lecteur.appInfo) return Lecteur.appInfo();
+  const Cap = window.Capacitor;
+  if (Cap && Cap.isNativePlatform && Cap.isNativePlatform()) return Cap.registerPlugin('App').getInfo();
+  return { version: VERSION, build: '0' };
+}
+const numeroBuild = (t) => Number((String(t).match(/-b(\d+)$/) || [])[1] || 0);
+let lienMaj = null;
+async function rechercherMaj() {
+  const etat = $('majEtat');
+  $('bTelecharger').hidden = true;
+  etat.className = 'aide';
+  etat.textContent = 'Recherche…';
+  try {
+    const [moi, r] = await Promise.all([
+      infoAppli(),
+      fetch(`https://api.github.com/repos/${DEPOT}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } }),
+    ]);
+    if (!r.ok) throw new Error('GitHub ne répond pas (' + r.status + ')');
+    const rel = await r.json();
+    const apk = (rel.assets || []).find((a) => /\.apk$/i.test(a.name));
+    const distant = numeroBuild(rel.tag_name), local = Number(moi.build) || 0;
+    if (apk && distant > local) {
+      lienMaj = apk.browser_download_url;
+      etat.textContent = `Nouvelle version disponible : ${rel.tag_name.replace(/^v/, '').replace('-b', ' (build ')})`;
+      etat.className = 'aide ok';
+      $('bTelecharger').hidden = false;
+    } else {
+      etat.textContent = `Liseuse est à jour (${moi.version}, build ${moi.build}).`;
+    }
+  } catch (e) {
+    etat.textContent = 'Impossible de vérifier : ' + (e.message || 'pas de connexion');
+    etat.className = 'aide ko';
+  }
 }
 
 // ---------- Événements du lecteur natif ----------
@@ -255,7 +324,7 @@ document.addEventListener('visibilitychange', async () => {
 });
 
 // ---------- Boutons ----------
-$('fichier').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importer(f); };
+$('fichier').onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; importer(f); };
 $('retour').onclick = () => afficherVue('accueil');
 $('reglages').onclick = () => afficherVue('reglages');
 $('bLire').onclick = () => lire();
@@ -270,6 +339,8 @@ $('vitesse').oninput = () => { $('vitesseVal').textContent = fmtVitesse(Number($
 $('vitesse').onchange = () => { const v = Number($('vitesse').value); localStorage.setItem('vitesse', v); Lecteur.setRate({ rate: v }); };
 $('bNotif').onclick = async () => { await Lecteur.askNotifications(); rafraichirReglages(); };
 $('bBat').onclick = () => Lecteur.askBattery();
+$('bMaj').onclick = rechercherMaj;
+$('bTelecharger').onclick = () => { if (lienMaj) window.location.href = lienMaj; };
 $('bTts').onclick = () => Lecteur.openTtsSettings().catch(() => messageCourt('Réglages introuvables', true));
 
 // Bouton « retour » d'Android : revenir à l'accueil au lieu de quitter
@@ -283,16 +354,22 @@ if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.is
 }
 
 // Fichier reçu par « Partager » ou « Ouvrir avec »
+let partageEnCours = false;
 async function verifierFichierPartage() {
-  if (!Lecteur.fichierRecu) return;
+  if (!Lecteur.fichierRecu || partageEnCours) return;
+  partageEnCours = true;
+  const fichiers = [];
   try {
-    const r = await Lecteur.fichierRecu();
-    if (!r || !r.donnees) return;
-    const bin = atob(r.donnees);
-    const octets = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) octets[i] = bin.charCodeAt(i);
-    await importer(new File([octets], r.nom || 'document', { type: r.type || '' }));
+    for (let n = 0; n < 200; n++) {
+      const r = await Lecteur.fichierRecu();
+      if (!r || !r.donnees) break;
+      const bin = atob(r.donnees);
+      const octets = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) octets[i] = bin.charCodeAt(i);
+      fichiers.push(new File([octets], r.nom || 'document', { type: r.type || '' }));
+    }
   } catch (e) { messageCourt(e.message || 'Fichier partagé illisible', true); }
+  try { if (fichiers.length) await importer(fichiers); } finally { partageEnCours = false; }
 }
 Lecteur.addListener('fichier', verifierFichierPartage);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) verifierFichierPartage(); });
