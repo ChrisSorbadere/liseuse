@@ -5,7 +5,7 @@ import { construireDocument, chapitreDe } from './lib/document.js';
 import * as biblio from './lib/biblio.js';
 import { obtenirLecteur } from './lib/lecteur.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 const $ = (id) => document.getElementById(id);
 const Lecteur = obtenirLecteur();
 
