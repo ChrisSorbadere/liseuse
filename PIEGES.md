@@ -2,6 +2,7 @@
 
 ## À retenir
 (10 lignes max, les plus importantes en haut)
+- [2026-12-20] Un plugin Capacitor répond « oui » à `if (Plugin.methode)` même si la méthode n'existe pas en natif — Faire plutôt : ne jamais tester l'existence d'une méthode sur un plugin natif ; tester le faux lecteur (window.LISEUSE_FAUX_LECTEUR) ou appeler dans un try/catch.
 - [2026-12-05] Aucune page web ne lit écran éteint sur le téléphone (Chrome, Brave) — Faire plutôt : toute lecture passe par ReaderService (natif) avec SherpaTTS.
 - [2026-12-05] Piper dans le navigateur trop lent sur le realme (0,7×) — Faire plutôt : voix calculée par SherpaTTS (moteur vocal du système).
 - [2026-12-05] Installation d'APK bloquée sur « Installation… » — Faire plutôt : fermer l'appli, redémarrer le téléphone, réessayer.
@@ -9,3 +10,4 @@
 - [2026-12-05] La clé de signature est propre à Liseuse (alias « liseuse »), fournie par les secrets GitHub — Faire plutôt : ne jamais la régénérer.
 
 ## Pièges rencontrés
+- [2026-12-20] v0.3.0 : « Reader.appInfo() is not implemented on android » dans Réglages › Mise à jour. Cause : test `if (Lecteur.appInfo)` toujours vrai sur le plugin natif. Corrigé en 0.3.2 (version lue par App.getInfo()).

@@ -5,7 +5,7 @@ import { construireDocument, chapitreDe } from './lib/document.js';
 import * as biblio from './lib/biblio.js';
 import { obtenirLecteur } from './lib/lecteur.js';
 
-const VERSION = '0.3.1';
+const VERSION = '0.3.2';
 const $ = (id) => document.getElementById(id);
 const Lecteur = obtenirLecteur();
 
@@ -267,34 +267,45 @@ async function rafraichirReglages() {
 // ---------- Mise à jour ----------
 const DEPOT = 'ChrisSorbadere/liseuse';
 async function infoAppli() {
-  if (Lecteur.appInfo) return Lecteur.appInfo();
+  // Attention : un plugin natif Capacitor répond « oui » à toute méthode testée ; on ne teste donc que le faux lecteur des tests.
+  if (window.LISEUSE_FAUX_LECTEUR && window.LISEUSE_FAUX_LECTEUR.appInfo) return window.LISEUSE_FAUX_LECTEUR.appInfo();
   const Cap = window.Capacitor;
   if (Cap && Cap.isNativePlatform && Cap.isNativePlatform()) return Cap.registerPlugin('App').getInfo();
   return { version: VERSION, build: '0' };
 }
 const numeroBuild = (t) => Number((String(t).match(/-b(\d+)$/) || [])[1] || 0);
 let lienMaj = null;
+// Interroge GitHub : { nouvelle: bool, version, lien, moi }
+async function verifierMaj() {
+  const [moi, r] = await Promise.all([
+    infoAppli(),
+    fetch(`https://api.github.com/repos/${DEPOT}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } }),
+  ]);
+  if (!r.ok) throw new Error('GitHub ne répond pas (' + r.status + ')');
+  const rel = await r.json();
+  const apk = (rel.assets || []).find((a) => /\.apk$/i.test(a.name));
+  const nouvelle = !!apk && numeroBuild(rel.tag_name) > (Number(moi.build) || 0);
+  return { nouvelle, version: String(rel.tag_name || '').replace(/^v/, '').replace('-b', ' (build ') + ')', lien: apk && apk.browser_download_url, moi };
+}
+function annoncerMaj(r) {
+  lienMaj = r.nouvelle ? r.lien : null;
+  $('bandeauMaj').hidden = !r.nouvelle;
+  if (r.nouvelle) $('bandeauTexte').textContent = `Nouvelle version disponible : ${r.version}`;
+}
 async function rechercherMaj() {
   const etat = $('majEtat');
   $('bTelecharger').hidden = true;
   etat.className = 'aide';
   etat.textContent = 'Recherche…';
   try {
-    const [moi, r] = await Promise.all([
-      infoAppli(),
-      fetch(`https://api.github.com/repos/${DEPOT}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } }),
-    ]);
-    if (!r.ok) throw new Error('GitHub ne répond pas (' + r.status + ')');
-    const rel = await r.json();
-    const apk = (rel.assets || []).find((a) => /\.apk$/i.test(a.name));
-    const distant = numeroBuild(rel.tag_name), local = Number(moi.build) || 0;
-    if (apk && distant > local) {
-      lienMaj = apk.browser_download_url;
-      etat.textContent = `Nouvelle version disponible : ${rel.tag_name.replace(/^v/, '').replace('-b', ' (build ')})`;
+    const r = await verifierMaj();
+    annoncerMaj(r);
+    if (r.nouvelle) {
+      etat.textContent = `Nouvelle version disponible : ${r.version}`;
       etat.className = 'aide ok';
       $('bTelecharger').hidden = false;
     } else {
-      etat.textContent = `Liseuse est à jour (${moi.version}, build ${moi.build}).`;
+      etat.textContent = `Liseuse est à jour (${r.moi.version}, build ${r.moi.build}).`;
     }
   } catch (e) {
     etat.textContent = 'Impossible de vérifier : ' + (e.message || 'pas de connexion');
@@ -341,6 +352,7 @@ $('bNotif').onclick = async () => { await Lecteur.askNotifications(); rafraichir
 $('bBat').onclick = () => Lecteur.askBattery();
 $('bMaj').onclick = rechercherMaj;
 $('bTelecharger').onclick = () => { if (lienMaj) window.location.href = lienMaj; };
+$('bandeauBouton').onclick = () => { if (lienMaj) window.location.href = lienMaj; };
 $('bTts').onclick = () => Lecteur.openTtsSettings().catch(() => messageCourt('Réglages introuvables', true));
 
 // Bouton « retour » d'Android : revenir à l'accueil au lieu de quitter
@@ -376,3 +388,4 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) veri
 
 afficherVue('accueil');
 verifierFichierPartage();
+verifierMaj().then(annoncerMaj).catch(() => { /* hors ligne : on réessaiera plus tard */ });

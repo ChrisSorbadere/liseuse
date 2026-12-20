@@ -72,3 +72,6 @@ main { max-width:680px; margin:0 auto; padding:14px; }
 .message { position:fixed; left:12px; right:12px; bottom:calc(16px + env(safe-area-inset-bottom)); z-index:30; background:#2b2f37; border-left:4px solid var(--acc); padding:12px 14px; border-radius:12px; box-shadow:0 6px 24px rgba(0,0,0,.4); }
 .message.erreur { border-left-color: var(--ko); }
 @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
+.bandeau { display:flex; align-items:center; gap:12px; background:#2b2414; border:1px solid #5a4422; border-radius:14px; padding:10px 12px; margin-bottom:14px; }
+.bandeau span { flex:1; font-size:.95rem; }
+.principal.petit { width:auto; min-height:44px; padding:0 16px; font-size:.95rem; }
