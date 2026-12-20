@@ -121,3 +121,9 @@ Test : tests/t07-lire.py (bascule, pages, toucher/balayer, chapitres, réglages,
 ## Écarts (suite)
 - [2026-12-20] v0.4.0 : les paragraphes sont désormais enregistrés à l'import. Les documents ajoutés avant gardent un découpage approché en mode Lire (les supprimer puis les réimporter pour retrouver les vrais paragraphes).
 - [2026-12-20] Position partagée Écouter/Lire : champ `posSource` ('ecoute' | 'lecture') dans la fiche du document ; la position du lecteur natif ne l'emporte que si le dernier déplacement vient de la voix.
+
+### T16 — Mise à jour en direct et sauvegarde
+But : plus jamais de réinstallation pour une modification de l'interface ; bibliothèque exportable.
+Fichiers : app/maj.js, app/sauvegarde.js, app/version.json, .github/workflows/web.yml, capacitor.config.json (LiveUpdate), plugins Filesystem et Share
+Test : tests/t08-maj.py (rien touché → appliquée, touché → bandeau, 1 recherche/heure, APK trop ancien → « Installer », export puis restauration)
+- [x] fait (v0.5.0, APK build 11 = « natif » minimal ; à installer une fois sur le téléphone)

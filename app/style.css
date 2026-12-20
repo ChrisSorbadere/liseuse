@@ -165,3 +165,16 @@ body.immersif .barre { display:none; }
 .l-pastille { min-width:48px; min-height:48px; border-radius:24px; background:var(--p-bg); color:var(--p-txt); border:1px solid var(--p-ligne); box-shadow:0 4px 14px rgba(0,0,0,.15); font-size:1.1rem; }
 .l-pastille.texte { padding:0 16px; font:600 .9rem system-ui, sans-serif; }
 .lire.chrome .l-audio { bottom:calc(env(safe-area-inset-bottom) + 142px); }
+
+/* ---------- Mise à jour et sauvegarde ---------- */
+.bandeau-maj { position:fixed; z-index:25; left:50%; bottom:calc(env(safe-area-inset-bottom) + 18px); transform:translateX(-50%); display:flex; align-items:center; gap:10px;
+  max-width:calc(100% - 24px); min-height:48px; padding:8px 16px; border-radius:24px; background:#2b2414; border:1px solid #5a4422; color:#e8e6e1;
+  font:500 .95rem system-ui, sans-serif; box-shadow:0 6px 24px rgba(0,0,0,.35); white-space:nowrap; }
+.bandeau-maj span { overflow:hidden; text-overflow:ellipsis; }
+.bandeau-maj b { color:var(--acc); }
+.bandeau-maj:active { transform:translateX(-50%) scale(0.96); }
+body.immersif .bandeau-maj { bottom:calc(env(safe-area-inset-bottom) + 44px); }
+body:has(.bandeau-maj) .message { bottom:calc(76px + env(safe-area-inset-bottom)); }
+.fichier-bouton { display:flex; align-items:center; justify-content:center; position:relative; font-weight:400; }
+.fichier-bouton input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+.fichier-bouton:focus-within { outline:2px solid var(--acc); outline-offset:2px; }

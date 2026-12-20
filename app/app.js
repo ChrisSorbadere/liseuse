@@ -5,8 +5,10 @@ import { construireDocument, chapitreDe } from './lib/document.js';
 import * as biblio from './lib/biblio.js';
 import { obtenirLecteur } from './lib/lecteur.js';
 import { creerLecture } from './lecture.js';
+import { creerMaj } from './maj.js';
+import * as sauvegarde from './sauvegarde.js';
 
-const VERSION = '0.4.0';
+const VERSION = '0.5.0'; // à changer avec app/version.json et package.json
 const $ = (id) => document.getElementById(id);
 const Lecteur = obtenirLecteur();
 
@@ -291,7 +293,7 @@ function ouvrirSommaire() {
 
 // ---------- Réglages ----------
 async function rafraichirReglages() {
-  infoAppli().then((i) => { $('version').textContent = `${i.version} (build ${i.build})`; }).catch(() => { $('version').textContent = VERSION; });
+  maj.infos().then((i) => { $('version').textContent = i.build ? `${i.version} · Android build ${i.build}` : i.version; }).catch(() => { $('version').textContent = VERSION; });
   try {
     const i = await Lecteur.info();
     $('iMoteur').textContent = i.engine || 'inconnu';
@@ -301,52 +303,68 @@ async function rafraichirReglages() {
   } catch { $('iMoteur').textContent = 'indisponible'; }
 }
 
-// ---------- Mise à jour ----------
-const DEPOT = 'ChrisSorbadere/liseuse';
-async function infoAppli() {
-  // Attention : un plugin natif Capacitor répond « oui » à toute méthode testée ; on ne teste donc que le faux lecteur des tests.
-  if (window.LISEUSE_FAUX_LECTEUR && window.LISEUSE_FAUX_LECTEUR.appInfo) return window.LISEUSE_FAUX_LECTEUR.appInfo();
-  const Cap = window.Capacitor;
-  if (Cap && Cap.isNativePlatform && Cap.isNativePlatform()) return Cap.registerPlugin('App').getInfo();
-  return { version: VERSION, build: '0' };
-}
-const numeroBuild = (t) => Number((String(t).match(/-b(\d+)$/) || [])[1] || 0);
-let lienMaj = null;
-// Interroge GitHub : { nouvelle: bool, version, lien, moi }
-async function verifierMaj() {
-  const [moi, r] = await Promise.all([
-    infoAppli(),
-    fetch(`https://api.github.com/repos/${DEPOT}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } }),
-  ]);
-  if (!r.ok) throw new Error('GitHub ne répond pas (' + r.status + ')');
-  const rel = await r.json();
-  const apk = (rel.assets || []).find((a) => /\.apk$/i.test(a.name));
-  const nouvelle = !!apk && numeroBuild(rel.tag_name) > (Number(moi.build) || 0);
-  return { nouvelle, version: String(rel.tag_name || '').replace(/^v/, '').replace('-b', ' (build ') + ')', lien: apk && apk.browser_download_url, moi };
-}
-function annoncerMaj(r) {
-  lienMaj = r.nouvelle ? r.lien : null;
-  $('bandeauMaj').hidden = !r.nouvelle;
-  if (r.nouvelle) $('bandeauTexte').textContent = `Nouvelle version disponible : ${r.version}`;
-}
+// ---------- Mise à jour (en direct, sans réinstaller l'APK) ----------
+const maj = creerMaj({
+  VERSION,
+  message: (t, erreur) => messageCourt(t, erreur),
+  // pas de redémarrage automatique pendant qu'une fenêtre est ouverte
+  peutRecharger: () => $('sommaire').hidden && $('attente').hidden,
+});
+let majTrouvee = null;
 async function rechercherMaj() {
   const etat = $('majEtat');
   $('bTelecharger').hidden = true;
   etat.className = 'aide';
+  if (!navigator.onLine) { etat.textContent = 'Pas de connexion : réessaie quand tu seras en ligne.'; etat.className = 'aide ko'; return; }
   etat.textContent = 'Recherche…';
   try {
-    const r = await verifierMaj();
-    annoncerMaj(r);
-    if (r.nouvelle) {
-      etat.textContent = `Nouvelle version disponible : ${r.version}`;
-      etat.className = 'aide ok';
-      $('bTelecharger').hidden = false;
+    const r = await maj.chercher();
+    majTrouvee = r.type === 'aucune' ? null : r;
+    if (!majTrouvee) { maj.masquerBandeau(); etat.textContent = `Liseuse est à jour (version ${VERSION}).`; return; }
+    etat.className = 'aide ok';
+    if (r.type === 'apk') {
+      etat.textContent = `Nouvelle version Android : ${r.version} (build ${r.build}). Exporte d'abord une sauvegarde, puis installe le fichier par-dessus (ne désinstalle pas).`;
+      $('bTelecharger').textContent = 'Télécharger la nouvelle version';
     } else {
-      etat.textContent = `Liseuse est à jour (${r.moi.version}, build ${r.moi.build}).`;
+      etat.textContent = `Version ${r.version} disponible : elle s'installe en quelques secondes, sans rien réinstaller.`;
+      $('bTelecharger').textContent = 'Mettre à jour';
     }
+    $('bTelecharger').hidden = false;
   } catch (e) {
     etat.textContent = 'Impossible de vérifier : ' + (e.message || 'pas de connexion');
     etat.className = 'aide ko';
+  }
+}
+
+// ---------- Sauvegarde ----------
+async function exporterBibliotheque() {
+  attente('Préparation de la sauvegarde…');
+  try {
+    const s = await sauvegarde.fabriquer(Lecteur);
+    if (!s.documents.length) { attente(null); messageCourt('Ta bibliothèque est vide : rien à sauvegarder.'); return; }
+    const texte = JSON.stringify(s);
+    attente(null);
+    const r = await sauvegarde.livrer(sauvegarde.nomFichier(), texte);
+    const n = s.documents.length;
+    messageCourt(r === 'telecharge' ? `Sauvegarde téléchargée (${n} document${n > 1 ? 's' : ''}).` : `Sauvegarde prête (${n} document${n > 1 ? 's' : ''}) : choisis Drive ou Fichiers pour la ranger.`);
+  } catch (e) {
+    attente(null);
+    messageCourt('Sauvegarde impossible : ' + (e.message || e), true);
+  }
+}
+async function restaurerBibliotheque(fichier) {
+  if (!fichier) return;
+  attente('Restauration…');
+  try {
+    const r = await sauvegarde.restaurer(await fichier.text());
+    attente(null);
+    messageCourt(r.ajoutes || r.majs
+      ? `Restauré : ${r.ajoutes} document${r.ajoutes > 1 ? 's' : ''} ajouté${r.ajoutes > 1 ? 's' : ''}${r.majs ? `, ${r.majs} position${r.majs > 1 ? 's' : ''} mise${r.majs > 1 ? 's' : ''} à jour` : ''}.`
+      : 'Rien à restaurer : ta bibliothèque contient déjà tout.');
+    afficherVue('accueil');
+  } catch (e) {
+    attente(null);
+    messageCourt(e.message || 'Sauvegarde illisible', true);
   }
 }
 
@@ -408,8 +426,9 @@ $('vitesse').onchange = () => { const v = Number($('vitesse').value); localStora
 $('bNotif').onclick = async () => { await Lecteur.askNotifications(); rafraichirReglages(); };
 $('bBat').onclick = () => Lecteur.askBattery();
 $('bMaj').onclick = rechercherMaj;
-$('bTelecharger').onclick = () => { if (lienMaj) window.location.href = lienMaj; };
-$('bandeauBouton').onclick = () => { if (lienMaj) window.location.href = lienMaj; };
+$('bTelecharger').onclick = () => { if (majTrouvee) maj.appliquer(majTrouvee); };
+$('bExporter').onclick = exporterBibliotheque;
+$('fSauvegarde').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; restaurerBibliotheque(f); };
 $('bTts').onclick = () => Lecteur.openTtsSettings().catch(() => messageCourt('Réglages introuvables', true));
 
 // Bouton « retour » d'Android : revenir à l'accueil au lieu de quitter
@@ -446,4 +465,4 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) veri
 
 afficherVue('accueil');
 verifierFichierPartage();
-verifierMaj().then(annoncerMaj).catch(() => { /* hors ligne : on réessaiera plus tard */ });
+maj.demarrer();

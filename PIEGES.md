@@ -2,6 +2,8 @@
 
 ## À retenir
 (10 lignes max, les plus importantes en haut)
+- [2026-12-20] Depuis la v0.5.0, l'appli web se met à jour en direct (LiveUpdate, pré-version web-v<version>) — Faire plutôt : à chaque version, changer ensemble VERSION (app/app.js), app/version.json et package.json ; ne relever « natif » (build APK minimal) que si la partie Android change.
+- [2026-12-20] Tests Playwright : `time.sleep` bloque les réponses simulées par `page.route` (fetch en attente) — Faire plutôt : `pg.wait_for_timeout(ms)`.
 - [2026-12-20] Un plugin Capacitor répond « oui » à `if (Plugin.methode)` même si la méthode n'existe pas en natif — Faire plutôt : ne jamais tester l'existence d'une méthode sur un plugin natif ; tester le faux lecteur (window.LISEUSE_FAUX_LECTEUR) ou appeler dans un try/catch.
 - [2026-12-05] Aucune page web ne lit écran éteint sur le téléphone (Chrome, Brave) — Faire plutôt : toute lecture passe par ReaderService (natif) avec SherpaTTS.
 - [2026-12-05] Piper dans le navigateur trop lent sur le realme (0,7×) — Faire plutôt : voix calculée par SherpaTTS (moteur vocal du système).

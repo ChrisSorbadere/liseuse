@@ -46,6 +46,7 @@ with sync_playwright() as p:
     erreurs = []
     pg.on('pageerror', lambda e: erreurs.append(str(e)))
     pg.on('console', lambda m: m.type == 'error' and erreurs.append(m.text))
+    pg.route('https://raw.githubusercontent.com/**', lambda r: r.fulfill(json={'version': '0.0.1', 'natif': 0}, headers={'Access-Control-Allow-Origin': '*'}))
     pg.goto(BASE)
     expect(pg.locator('#vide')).to_be_visible()
     verifie(True, 'bibliothèque vide : invitation à ajouter un document')
@@ -164,19 +165,5 @@ with sync_playwright() as p:
     expect(pg.locator('#message')).to_contain_text('2 ajoutés', timeout=30000)
     verifie(pg.locator('.doc').count() == 2, 'partage multiple : 2 documents ajoutés')
 
-    # Mise à jour : version plus récente publiée
-    pg.route('https://api.github.com/repos/ChrisSorbadere/liseuse/releases/latest', lambda r: r.fulfill(json={'tag_name': 'v0.9.0-b99', 'name': 'Liseuse 0.9.0 (build 99)', 'assets': [{'name': 'Liseuse-0.9.0-b99.apk', 'browser_download_url': 'https://github.com/x/Liseuse-0.9.0-b99.apk'}]}))
-    pg.click('#reglages'); pg.click('#bMaj')
-    expect(pg.locator('#majEtat')).to_contain_text('0.9.0', timeout=10000)
-    verifie(pg.is_visible('#bTelecharger'), 'mise à jour disponible : bouton de téléchargement')
-    pg.click('#retour')
-    verifie(pg.is_visible('#bandeauMaj'), 'mise à jour disponible : bandeau sur l’accueil')
-    pg.click('#reglages')
-    pg.unroute('https://api.github.com/repos/ChrisSorbadere/liseuse/releases/latest')
-    pg.route('https://api.github.com/repos/ChrisSorbadere/liseuse/releases/latest', lambda r: r.fulfill(json={'tag_name': 'v0.0.1-b1', 'assets': []}))
-    pg.click('#bMaj')
-    expect(pg.locator('#majEtat')).to_contain_text('à jour', timeout=10000)
-    verifie(not pg.is_visible('#bTelecharger'), 'déjà à jour : message, pas de bouton')
-    pg.screenshot(path='/tmp/maj.png')
     b.close()
 print(f'OK — {ok} vérifications')

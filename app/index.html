@@ -17,10 +17,6 @@
 <main>
   <!-- Accueil -->
   <section id="vAccueil" class="vue">
-    <div id="bandeauMaj" class="bandeau" hidden>
-      <span id="bandeauTexte">Nouvelle version disponible</span>
-      <button id="bandeauBouton" class="principal petit">Télécharger</button>
-    </div>
     <div id="reprendre" class="carte reprendre" hidden>
       <div class="etiquette">Reprendre</div>
       <div id="rTitre" class="r-titre"></div>
@@ -86,9 +82,17 @@
       <h2>Mise à jour</h2>
       <div class="boutons">
         <button id="bMaj" class="secondaire">Rechercher une mise à jour</button>
-        <button id="bTelecharger" class="principal" hidden>Télécharger la nouvelle version</button>
+        <button id="bTelecharger" class="principal" hidden>Mettre à jour</button>
       </div>
-      <p id="majEtat" class="aide">Avant d'installer : ferme Liseuse. La nouvelle version s'installe par-dessus, ta bibliothèque est conservée.</p>
+      <p id="majEtat" class="aide">Les nouvelles versions s'installent toutes seules, sans rien réinstaller. Ta bibliothèque est conservée.</p>
+    </div>
+    <div class="carte">
+      <h2>Sauvegarde</h2>
+      <div class="boutons">
+        <button id="bExporter" class="secondaire">Exporter ma bibliothèque</button>
+        <label class="secondaire fichier-bouton" for="fSauvegarde">Restaurer une sauvegarde<input id="fSauvegarde" type="file" accept=".json,application/json"></label>
+      </div>
+      <p class="aide">Un seul fichier avec tes documents, l'endroit où tu en es et tes réglages. Range-le dans Drive : si un jour tu dois réinstaller Liseuse, tu retrouveras tout.</p>
     </div>
     <p class="version">Liseuse <span id="version"></span></p>
   </section>

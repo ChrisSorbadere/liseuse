@@ -69,3 +69,16 @@ export async function majMeta(id, champs) {
 export function supprimer(id) {
   return tx(['meta', 'contenu'], 'readwrite', (t) => { t.objectStore('meta').delete(id); t.objectStore('contenu').delete(id); });
 }
+
+// Sauvegarde : tout lire d'un coup, et réécrire un document tel quel.
+export async function toutLire() {
+  const [metas, contenus] = await Promise.all([
+    tx(['meta'], 'readonly', (t) => t.objectStore('meta').getAll()),
+    tx(['contenu'], 'readonly', (t) => t.objectStore('contenu').getAll()),
+  ]);
+  return { metas, contenus };
+}
+
+export function ecrire(meta, contenu) {
+  return tx(['meta', 'contenu'], 'readwrite', (t) => { t.objectStore('meta').put(meta); t.objectStore('contenu').put(contenu); });
+}
