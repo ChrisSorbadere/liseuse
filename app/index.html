@@ -26,7 +26,10 @@
       <div id="rTitre" class="r-titre"></div>
       <div id="rChapitre" class="r-sous"></div>
       <div class="jauge"><i id="rJauge"></i></div>
-      <button id="rBouton" class="principal">▶ Reprendre</button>
+      <div class="r-boutons">
+        <button id="rBouton" class="principal">▶ Reprendre</button>
+        <button id="rAutre" class="secondaire r-autre"></button>
+      </div>
     </div>
 
     <label class="ajouter" for="fichier">
@@ -41,6 +44,10 @@
 
   <!-- Lecteur -->
   <section id="vLecteur" class="vue" hidden>
+    <div class="bascule" role="group" aria-label="Mode de lecture">
+      <button class="actif" data-mode="ecoute" aria-pressed="true">🎧 Écouter</button>
+      <button data-mode="lecture" aria-pressed="false">📖 Lire</button>
+    </div>
     <div id="lChapitre" class="l-chapitre"></div>
     <div id="lTexte" class="l-texte" aria-live="polite"></div>
     <div class="l-progres">
@@ -86,6 +93,64 @@
     <p class="version">Liseuse <span id="version"></span></p>
   </section>
 </main>
+
+<!-- Mode Lire (texte en pages) -->
+<section id="vLire" class="lire" hidden data-theme="papier" aria-label="Lecture">
+  <div id="lCadre" class="l-cadre"><div id="lFlux" class="l-flux"></div></div>
+  <div class="l-pied" aria-hidden="true"><span id="lpChap"></span><span id="lpNum"></span></div>
+  <div id="lAudio" class="l-audio" hidden>
+    <button id="laPause" class="l-pastille" aria-label="Pause de la voix">⏸</button>
+    <button id="laSuivre" class="l-pastille texte" hidden>🎧 Suivre la voix</button>
+  </div>
+  <div id="lHaut" class="l-chrome l-haut">
+    <button id="lRetour" class="icone" aria-label="Retour à la bibliothèque">←</button>
+    <div class="l-haut-titre"><b id="lhTitre"></b><span id="lhChap"></span></div>
+    <button id="lSommaire" class="icone" aria-label="Sommaire">☰</button>
+  </div>
+  <div id="lBas" class="l-chrome l-bas">
+    <div class="l-glisse">
+      <button id="lChapPrec" class="icone" aria-label="Chapitre précédent">⏮</button>
+      <input id="lCurseur" type="range" min="0" max="0" step="1" value="0" aria-label="Page du chapitre">
+      <button id="lChapSuiv" class="icone" aria-label="Chapitre suivant">⏭</button>
+    </div>
+    <div class="l-outils">
+      <div class="bascule" role="group" aria-label="Mode de lecture">
+        <button data-mode="ecoute" aria-pressed="false">🎧 Écouter</button>
+        <button class="actif" data-mode="lecture" aria-pressed="true">📖 Lire</button>
+      </div>
+      <button id="lAa" class="l-aa" aria-label="Affichage du texte">Aa</button>
+    </div>
+  </div>
+  <div id="lReglages" class="l-reglages" role="dialog" aria-label="Affichage du texte" hidden>
+    <div class="l-r-ligne themes" id="lrTheme">
+      <button data-v="papier" aria-label="Papier"><i></i>Papier</button>
+      <button data-v="sepia" aria-label="Sépia"><i></i>Sépia</button>
+      <button data-v="nuit" aria-label="Nuit"><i></i>Nuit</button>
+      <button data-v="noir" aria-label="Noir"><i></i>Noir</button>
+    </div>
+    <div class="l-r-ligne taille">
+      <button id="lrMoins" class="l-r-a petit" aria-label="Texte plus petit">A</button>
+      <input id="lrTaille" type="range" min="14" max="30" step="1" aria-label="Taille du texte">
+      <button id="lrPlus" class="l-r-a" aria-label="Texte plus grand">A</button>
+    </div>
+    <div class="l-r-ligne choix" id="lrPolice">
+      <button data-v="literata" class="f-literata">Literata</button>
+      <button data-v="serif" class="f-serif">Serif</button>
+      <button data-v="sans" class="f-sans">Sans</button>
+    </div>
+    <div class="l-r-grille">
+      <span>Interligne</span>
+      <div class="choix" id="lrInterligne"><button data-v="1.4">Serré</button><button data-v="1.6">Normal</button><button data-v="1.85">Aéré</button></div>
+      <span>Marges</span>
+      <div class="choix" id="lrMarges"><button data-v="14">Étroites</button><button data-v="24">Moyennes</button><button data-v="38">Larges</button></div>
+      <span>Texte</span>
+      <div class="choix" id="lrAlign"><button data-v="justifie">Justifié</button><button data-v="gauche">À gauche</button></div>
+      <span>Défilement</span>
+      <div class="choix" id="lrMise"><button data-v="pages">Pages</button><button data-v="continu">Continu</button></div>
+    </div>
+    <label class="l-r-case"><input id="lrEveil" type="checkbox"> Garder l'écran allumé pendant la lecture</label>
+  </div>
+</section>
 
 <!-- Sommaire -->
 <div id="sommaire" class="voile" hidden>

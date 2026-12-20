@@ -40,11 +40,13 @@ function couperLongue(phrase) {
   return morceaux;
 }
 
-export function decouper(texte) {
-  const res = [];
+// Découpe par paragraphe : un tableau de phrases pour chaque paragraphe non vide.
+export function decouperParagraphes(texte) {
+  const paras = [];
   for (const para of String(texte || '').split(/\n+/)) {
     const t = para.replace(/\s+/g, ' ').trim();
     if (!t) continue;
+    const res = [];
     let debut = 0;
     for (let i = 0; i < t.length; i++) {
       if (!/[.!?…]/.test(t[i])) continue;
@@ -55,9 +57,15 @@ export function decouper(texte) {
       i = fin - 1;
     }
     if (debut < t.length) res.push(t.slice(debut).trim());
+    const propres = res
+      .map((s) => s.replace(/^[^\p{L}\p{N}«¿¡"“(—–-]+/u, '').trim())
+      .filter((s) => /[\p{L}\p{N}]/u.test(s))
+      .flatMap(couperLongue);
+    if (propres.length) paras.push(propres);
   }
-  return res
-    .map((s) => s.replace(/^[^\p{L}\p{N}«¿¡"“(—–-]+/u, '').trim())
-    .filter((s) => /[\p{L}\p{N}]/u.test(s))
-    .flatMap(couperLongue);
+  return paras;
+}
+
+export function decouper(texte) {
+  return decouperParagraphes(texte).flat();
 }

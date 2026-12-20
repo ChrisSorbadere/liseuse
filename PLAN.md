@@ -111,3 +111,13 @@ Dépend de : résultat de T1 et T11
 - [2026-12-05] Tâches T3 à T11 regroupées dans une même livraison (v0.2.0). Tests : tests/t03-texte, t04-epub, t05-pdf (node --test) et tests/t06-appli.py (parcours complet avec un faux lecteur natif).
 - [2026-12-05] Position de lecture enregistrée par le service natif (SharedPreferences) à chaque phrase : elle reste juste même si la page web est endormie écran éteint.
 - [2026-12-05] Sondes web retirées du dépôt (dossiers sonde/, vendor/, src/) : piste abandonnée.
+
+### T15 — Mode Lire (texte écrit)
+But : choisir entre Écouter (voix) et Lire (texte en pages, façon liseuse), à la même phrase.
+Fichiers : app/lecture.js, app/app.js, app/index.html, app/style.css, lib/decoupe.js, lib/document.js, lib/biblio.js, vendor/literata/
+Test : tests/t07-lire.py (bascule, pages, toucher/balayer, chapitres, réglages, reprise, passage à la voix, surlignage de la phrase dite, ancien document)
+- [x] fait (v0.4.0 ; à valider sur le téléphone)
+
+## Écarts (suite)
+- [2026-12-20] v0.4.0 : les paragraphes sont désormais enregistrés à l'import. Les documents ajoutés avant gardent un découpage approché en mode Lire (les supprimer puis les réimporter pour retrouver les vrais paragraphes).
+- [2026-12-20] Position partagée Écouter/Lire : champ `posSource` ('ecoute' | 'lecture') dans la fiche du document ; la position du lecteur natif ne l'emporte que si le dernier déplacement vient de la voix.

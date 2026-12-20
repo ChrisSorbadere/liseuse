@@ -16,4 +16,17 @@ const fr = (n) => Array.from({ length: 4 }, (_, k) => `Dans le chapitre ${n}, le
 const es = (n) => Array.from({ length: 4 }, () => `En el capítulo ${n}, el viajero camina por la orilla del río. Mira los árboles y las casas del pueblo. El día es bonito y el cielo está despejado.`);
 await epub('tests/fixtures/voyage-fr.epub', { titre: 'Le Voyage', lang: '', chapitres: [1, 2, 3].map((n) => ({ titre: `Chapitre ${n}`, paras: fr(n) })) });
 await epub('tests/fixtures/viaje-es.epub', { titre: 'El Viaje', lang: '', chapitres: [1, 2].map((n) => ({ titre: `Capítulo ${n}`, paras: es(n) })) });
+// Roman plus long (mode Lire : plusieurs pages par chapitre, dialogues)
+const phrasesRoman = [
+  'Le matin se levait lentement sur la vallée, et la brume accrochait encore les saules.',
+  'Marthe ouvrit la fenêtre de la cuisine, respira l\'odeur de l\'herbe mouillée et sourit sans savoir pourquoi.',
+  'Au loin, la cloche de l\'église sonna sept coups, que l\'écho renvoya trois fois contre la colline.',
+  'Elle pensa au voyage qu\'elle repoussait depuis l\'hiver, aux lettres restées sans réponse, à la maison de son frère.',
+  '— Tu pars aujourd\'hui ? demanda la voisine en passant devant la barrière.',
+  '— Peut-être, répondit Marthe. Je n\'ai pas encore décidé.',
+  'Le chemin descendait vers la rivière entre deux haies de noisetiers où chantaient des merles.',
+  'Elle marcha longtemps, le panier au bras, en comptant les bornes et les fermes endormies.',
+];
+const para = (n, k) => Array.from({ length: 2 + ((n + k) % 4) }, (_, j) => phrasesRoman[(n * 3 + k + j) % phrasesRoman.length]).join(' ');
+await epub('tests/fixtures/roman-fr.epub', { titre: 'La Vallée', lang: 'fr', chapitres: [1, 2, 3, 4].map((n) => ({ titre: `Chapitre ${n}`, paras: Array.from({ length: 28 }, (_, k) => para(n, k)) })) });
 console.log('EPUB ok');

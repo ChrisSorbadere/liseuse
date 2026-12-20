@@ -39,7 +39,7 @@ export async function ajouter(id, doc, extra = {}) {
   };
   await tx(['meta', 'contenu'], 'readwrite', (t) => {
     t.objectStore('meta').put(meta);
-    t.objectStore('contenu').put({ id, phrases: doc.phrases, chapitres: doc.chapitres });
+    t.objectStore('contenu').put({ id, phrases: doc.phrases, chapitres: doc.chapitres, paragraphes: doc.paragraphes || null });
   });
   return meta;
 }
@@ -55,7 +55,7 @@ export async function ouvrir(id) {
     tx(['contenu'], 'readonly', (t) => t.objectStore('contenu').get(id)),
   ]);
   if (!meta || !contenu) return null;
-  return { ...meta, phrases: contenu.phrases, chapitres: contenu.chapitres };
+  return { ...meta, phrases: contenu.phrases, chapitres: contenu.chapitres, paragraphes: contenu.paragraphes || null };
 }
 
 export async function majMeta(id, champs) {

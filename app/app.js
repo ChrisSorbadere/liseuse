@@ -4,8 +4,9 @@ import { lirePdf } from './lib/pdf.js';
 import { construireDocument, chapitreDe } from './lib/document.js';
 import * as biblio from './lib/biblio.js';
 import { obtenirLecteur } from './lib/lecteur.js';
+import { creerLecture } from './lecture.js';
 
-const VERSION = '0.3.2';
+const VERSION = '0.4.0';
 const $ = (id) => document.getElementById(id);
 const Lecteur = obtenirLecteur();
 
@@ -38,6 +39,7 @@ const langTag = (l) => (l === 'es' ? 'es-ES' : 'fr-FR');
 
 function afficherVue(nom) {
   vue = nom;
+  if (nom !== 'lire' && lecture.ouvert) lecture.fermer();
   $('vAccueil').hidden = nom !== 'accueil';
   $('vLecteur').hidden = nom !== 'lecteur';
   $('vReglages').hidden = nom !== 'reglages';
@@ -61,7 +63,12 @@ async function rafraichirAccueil() {
     $('rTitre').textContent = dernier.titre;
     $('rChapitre').textContent = `${pourcent(dernier)} % lu`;
     $('rJauge').style.width = pourcent(dernier) + '%';
-    $('rBouton').onclick = () => ouvrirDocument(dernier.id, true);
+    const m = dernier.mode === 'lecture' ? 'lecture' : 'ecoute';
+    $('rBouton').textContent = m === 'lecture' ? '📖 Lire la suite' : '▶ Écouter la suite';
+    $('rAutre').textContent = m === 'lecture' ? '🎧 Écouter' : '📖 Lire';
+    $('rAutre').setAttribute('aria-label', m === 'lecture' ? 'Écouter ce document' : 'Lire ce document');
+    $('rBouton').onclick = () => ouvrirDocument(dernier.id, true, m);
+    $('rAutre').onclick = () => ouvrirDocument(dernier.id, false, m === 'lecture' ? 'ecoute' : 'lecture');
   }
   for (const d of docs) {
     const li = document.createElement('li');
@@ -71,7 +78,7 @@ async function rafraichirAccueil() {
     const t = document.createElement('span'); t.className = 'd-titre'; t.textContent = d.titre;
     const s = document.createElement('span'); s.className = 'd-sous';
     const b = document.createElement('span'); b.className = 'badge'; b.textContent = d.langue.toUpperCase();
-    s.append(b, `${d.type.toUpperCase()} · ${d.fini ? 'terminé' : pourcent(d) + ' %'}${d.auteur ? ' · ' + d.auteur : ''}`);
+    s.append(b, `${d.mode === 'lecture' ? '📖' : '🎧'} ${d.type.toUpperCase()} · ${d.fini ? 'terminé' : pourcent(d) + ' %'}${d.auteur ? ' · ' + d.auteur : ''}`);
     ouvrir.append(t, s);
     ouvrir.onclick = () => ouvrirDocument(d.id, false);
     const suppr = document.createElement('button');
@@ -161,21 +168,47 @@ async function importer(fichiers) {
 }
 
 // ---------- Lecteur ----------
-async function ouvrirDocument(id, lancer) {
+// mode : 'ecoute' (voix) ou 'lecture' (texte) ; par défaut, le dernier mode utilisé pour ce document.
+async function ouvrirDocument(id, lancer, mode) {
   const d = await biblio.ouvrir(id);
   if (!d) { messageCourt('Document introuvable.', true); return; }
   doc = d;
+  mode = mode || (d.mode === 'lecture' ? 'lecture' : 'ecoute');
   let pos = d.position || 0;
-  try { const p = await Lecteur.position({ docId: id }); if (p && p.index >= 0) pos = p.index; } catch { }
+  // La position du lecteur natif fait foi, sauf si le dernier déplacement vient du mode Lire.
+  if (d.posSource !== 'lecture') {
+    try { const p = await Lecteur.position({ docId: id }); if (p && p.index >= 0) pos = p.index; } catch { }
+  }
   if (pos >= d.phrases.length) pos = 0; // terminé : on repart du début
   index = pos;
   const etat = await Lecteur.state().catch(() => ({}));
   enLecture = !!(etat.playing && etat.docId === id);
   if (enLecture && etat.index >= 0) index = etat.index;
-  await biblio.majMeta(id, { ouvert: Date.now(), position: index });
+  await biblio.majMeta(id, { ouvert: Date.now(), position: index, mode });
+  doc.mode = mode;
+  if (mode === 'lecture') { ouvrirLire(); return; }
   afficherVue('lecteur');
   afficherLecture();
   if (lancer && !enLecture) lire();
+}
+
+function ouvrirLire() {
+  afficherVue('lire');
+  lecture.ouvrir(doc, index, { lecture: enLecture, index });
+}
+
+// Passage d'un mode à l'autre, à la même phrase.
+async function basculer(mode) {
+  if (!doc || mode === (vue === 'lire' ? 'lecture' : 'ecoute')) return;
+  doc.mode = mode;
+  biblio.majMeta(doc.id, { mode });
+  if (mode === 'lecture') { ouvrirLire(); return; }
+  if (!enLecture) {
+    index = lecture.index;
+    afficherVue('lecteur');
+    await allerA(index, false, 'lecture'); // la voix n'a pas encore lu : la position reste celle du texte
+  } else afficherVue('lecteur');
+  afficherLecture();
 }
 
 function afficherLecture() {
@@ -199,11 +232,12 @@ function afficherLecture() {
   $('bLire').setAttribute('aria-label', enLecture ? 'Pause' : 'Lecture');
 }
 
-function memoriserPosition() {
+// source : 'ecoute' (voix) ou 'lecture' (texte en pages), pour savoir quelle position est la plus récente.
+function memoriserPosition(source = 'ecoute') {
   if (!doc) return;
   clearTimeout(sauvegardeEnAttente);
   const id = doc.id, pos = index;
-  sauvegardeEnAttente = setTimeout(() => biblio.majMeta(id, { position: pos, fini: false }), 800);
+  sauvegardeEnAttente = setTimeout(() => biblio.majMeta(id, { position: pos, fini: false, posSource: source }), 800);
 }
 
 async function lire() {
@@ -221,11 +255,11 @@ async function lire() {
   } catch (e) { messageCourt(e.message || 'Lecture impossible', true); }
 }
 
-async function allerA(i, lancer) {
+async function allerA(i, lancer, source = 'ecoute') {
   if (!doc) return;
   index = Math.max(0, Math.min(i, doc.phrases.length - 1));
   afficherLecture();
-  memoriserPosition();
+  memoriserPosition(source);
   const etat = await Lecteur.state().catch(() => ({}));
   if (etat.docId === doc.id) await Lecteur.seek({ index });
   if (lancer && !enLecture) {
@@ -237,13 +271,16 @@ function ouvrirSommaire() {
   if (!doc) return;
   const ol = $('listeSommaire');
   ol.textContent = '';
-  const actuel = chapitreDe(doc, index);
+  const actuel = chapitreDe(doc, vue === 'lire' ? lecture.index : index);
   doc.chapitres.forEach((c, i) => {
     const li = document.createElement('li');
     const b = document.createElement('button');
     b.textContent = c.titre;
     if (i === actuel) b.className = 'actuel';
-    b.onclick = () => { $('sommaire').hidden = true; allerA(c.debut, true); };
+    b.onclick = () => {
+      $('sommaire').hidden = true;
+      if (vue === 'lire') { index = c.debut; lecture.allerA(c.debut); } else allerA(c.debut, true);
+    };
     li.append(b);
     ol.append(li);
   });
@@ -318,11 +355,17 @@ Lecteur.addListener('progress', (e) => {
   if (!doc) return;
   index = e.index;
   afficherLecture();
+  if (vue === 'lire') lecture.suivreAudio(e.index, enLecture);
   memoriserPosition();
 });
-Lecteur.addListener('state', (e) => { enLecture = !!e.playing; afficherLecture(); });
+Lecteur.addListener('state', (e) => {
+  enLecture = !!e.playing;
+  afficherLecture();
+  if (vue === 'lire') lecture.suivreAudio(index, enLecture);
+});
 Lecteur.addListener('end', async () => {
   enLecture = false;
+  if (vue === 'lire') lecture.suivreAudio(-1, false);
   if (doc) { await biblio.majMeta(doc.id, { fini: true, position: doc.phrases.length }); messageCourt('Document terminé.'); }
   afficherLecture();
 });
@@ -331,8 +374,22 @@ Lecteur.addListener('error', (e) => messageCourt(e.message, true));
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !doc) return;
   const etat = await Lecteur.state().catch(() => ({}));
-  if (etat.docId === doc.id && etat.index >= 0) { index = etat.index; enLecture = !!etat.playing; afficherLecture(); memoriserPosition(); }
+  if (etat.docId === doc.id && etat.index >= 0 && (etat.playing || vue !== 'lire')) {
+    index = etat.index; enLecture = !!etat.playing; afficherLecture(); memoriserPosition();
+    if (vue === 'lire') lecture.suivreAudio(index, enLecture);
+  }
 });
+
+// ---------- Mode Lire ----------
+const lecture = creerLecture({
+  quandPosition: (i) => { if (!doc) return; index = i; memoriserPosition('lecture'); },
+  quandFin: () => { clearTimeout(sauvegardeEnAttente); if (doc && !doc.fini) { doc.fini = true; biblio.majMeta(doc.id, { fini: true, position: doc.phrases.length, posSource: 'lecture' }); } },
+  quandQuitter: () => afficherVue('accueil'),
+  quandSommaire: () => ouvrirSommaire(),
+  quandPauseAudio: () => Lecteur.toggle(),
+  quandMessage: (t) => messageCourt(t),
+});
+for (const b of document.querySelectorAll('.bascule button')) b.onclick = () => basculer(b.dataset.mode);
 
 // ---------- Boutons ----------
 $('fichier').onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; importer(f); };
@@ -360,6 +417,7 @@ if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.is
   const App = window.Capacitor.registerPlugin('App');
   App.addListener('backButton', () => {
     if (!$('sommaire').hidden) $('sommaire').hidden = true;
+    else if (vue === 'lire' && lecture.retour()) { /* panneau ou barres fermés */ }
     else if (vue !== 'accueil') afficherVue('accueil');
     else App.minimizeApp(); // la lecture continue en arrière-plan
   });
