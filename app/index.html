@@ -3,63 +3,72 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#14161a">
+<meta name="theme-color" content="#0f1113">
 <title>Liseuse</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="barre">
-  <button id="retour" class="icone" aria-label="Retour" hidden>←</button>
-  <h1 id="titreBarre">Liseuse</h1>
-  <button id="reglages" class="icone" aria-label="Réglages">⚙</button>
+  <button id="retour" class="icone" aria-label="Retour" hidden data-icone="retour"></button>
+  <div id="logo" class="logo"><i data-icone="ecoute"></i><span>Liseuse</span></div>
+  <h1 id="titreBarre" hidden>Liseuse</h1>
+  <button id="bSommaire" class="icone" aria-label="Sommaire" hidden data-icone="sommaire"></button>
+  <button id="reglages" class="icone" aria-label="Réglages" data-icone="reglages"></button>
 </header>
 
 <main>
   <!-- Accueil -->
   <section id="vAccueil" class="vue">
-    <div id="reprendre" class="carte reprendre" hidden>
-      <div class="etiquette">Reprendre</div>
-      <div id="rTitre" class="r-titre"></div>
-      <div id="rChapitre" class="r-sous"></div>
-      <div class="jauge"><i id="rJauge"></i></div>
-      <div class="r-boutons">
-        <button id="rBouton" class="principal">▶ Reprendre</button>
-        <button id="rAutre" class="secondaire r-autre"></button>
+    <div id="reprendre" class="carte-studio" hidden>
+      <div class="eti"><span class="point">En cours</span><span id="rChapitre"></span></div>
+      <div id="rTitre" class="c-titre"></div>
+      <div id="rAuteur" class="c-aut"></div>
+      <div id="rOnde" class="onde" aria-hidden="true"></div>
+      <div class="tc"><span id="rPhrase"></span><span id="rPc"></span><span id="rTotal"></span></div>
+      <div class="c-bts">
+        <button id="rBouton" class="btn principal"></button>
+        <button id="rAutre" class="btn"></button>
       </div>
     </div>
 
+    <h2 id="titreListe" class="section">Bibliothèque</h2>
+    <ul id="liste" class="liste"></ul>
+    <p id="vide" class="vide" hidden>Ta bibliothèque est vide. Ajoute un ou plusieurs PDF ou EPUB avec le bouton ci-dessous.</p>
+
     <label class="ajouter" for="fichier">
-      <span>＋ Ajouter des PDF ou des EPUB</span>
+      <i data-icone="plus"></i><span>Ajouter PDF ou EPUB</span>
       <input id="fichier" type="file" multiple accept=".pdf,.epub,application/pdf,application/epub+zip">
     </label>
-
-    <h2 class="section">Ma bibliothèque</h2>
-    <ul id="liste" class="liste"></ul>
-    <p id="vide" class="vide" hidden>Ta bibliothèque est vide. Ajoute un ou plusieurs PDF ou EPUB avec le bouton ci-dessus.</p>
   </section>
 
-  <!-- Lecteur -->
+  <!-- Lecteur (écoute) -->
   <section id="vLecteur" class="vue" hidden>
     <div class="bascule" role="group" aria-label="Mode de lecture">
-      <button class="actif" data-mode="ecoute" aria-pressed="true">🎧 Écouter</button>
-      <button data-mode="lecture" aria-pressed="false">📖 Lire</button>
+      <button class="actif" data-mode="ecoute" aria-pressed="true"><i data-icone="ecoute"></i>Écouter</button>
+      <button data-mode="lecture" aria-pressed="false"><i data-icone="lire"></i>Lire</button>
     </div>
-    <div id="lChapitre" class="l-chapitre"></div>
-    <div id="lTexte" class="l-texte" aria-live="polite"></div>
-    <div class="l-progres">
-      <div class="jauge"><i id="lJauge"></i></div>
-      <div id="lPos" class="l-pos"></div>
+    <div class="lcd">
+      <div class="eti"><span id="lChapNum"></span><span id="lVoix"></span></div>
+      <div id="lChapitre" class="l-chapitre"></div>
+      <div id="lTexte" class="l-texte" aria-live="polite"></div>
+      <div id="lOnde" class="onde" aria-hidden="true"></div>
+      <div id="lPos" class="tc"></div>
     </div>
-    <div class="commandes">
-      <button id="bPrec" class="rond" aria-label="Phrase précédente">⏮</button>
-      <button id="bLire" class="rond grand" aria-label="Lecture">▶</button>
-      <button id="bSuiv" class="rond" aria-label="Phrase suivante">⏭</button>
+    <div class="console">
+      <div class="cadran" id="cadran">
+        <svg viewBox="0 0 150 150" aria-hidden="true"><defs><linearGradient id="gCadran" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3036"/><stop offset="1" stop-color="#15181b"/></linearGradient></defs>
+          <circle cx="75" cy="75" r="60" fill="url(#gCadran)" stroke="#33383f"/><g id="cadranGraduations"></g>
+          <line id="cadranAiguille" x1="75" y1="75" x2="75" y2="30" stroke="#d9a84e" stroke-width="3" stroke-linecap="round"/><circle cx="75" cy="75" r="7" fill="#d9a84e"/></svg>
+        <div class="cadran-val"><b id="vitesseVal">1,0×</b><small>Vitesse</small></div>
+        <label for="vitesse" class="sr-only">Vitesse de lecture</label>
+        <input id="vitesse" class="sr-only" type="range" min="0.6" max="2" step="0.1" value="1">
+      </div>
+      <div class="commandes">
+        <button id="bPrec" class="rond" aria-label="Phrase précédente" data-icone="prec"></button>
+        <button id="bLire" class="rond grand" aria-label="Lecture" data-icone="play"></button>
+        <button id="bSuiv" class="rond" aria-label="Phrase suivante" data-icone="suiv"></button>
+      </div>
     </div>
-    <div class="ligne-vitesse">
-      <label for="vitesse">Vitesse <b id="vitesseVal">1,0×</b></label>
-      <input id="vitesse" type="range" min="0.6" max="2" step="0.1" value="1">
-    </div>
-    <button id="bSommaire" class="secondaire">☰ Sommaire</button>
   </section>
 
   <!-- Réglages -->
@@ -103,24 +112,24 @@
   <div id="lCadre" class="l-cadre"><div id="lFlux" class="l-flux"></div></div>
   <div class="l-pied" aria-hidden="true"><span id="lpChap"></span><span id="lpNum"></span></div>
   <div id="lAudio" class="l-audio" hidden>
-    <button id="laPause" class="l-pastille" aria-label="Pause de la voix">⏸</button>
-    <button id="laSuivre" class="l-pastille texte" hidden>🎧 Suivre la voix</button>
+    <button id="laPause" class="l-pastille" aria-label="Pause de la voix" data-icone="pause"></button>
+    <button id="laSuivre" class="l-pastille texte" hidden><i data-icone="ecoute"></i>Suivre la voix</button>
   </div>
   <div id="lHaut" class="l-chrome l-haut">
-    <button id="lRetour" class="icone" aria-label="Retour à la bibliothèque">←</button>
+    <button id="lRetour" class="icone" aria-label="Retour à la bibliothèque" data-icone="retour"></button>
     <div class="l-haut-titre"><b id="lhTitre"></b><span id="lhChap"></span></div>
-    <button id="lSommaire" class="icone" aria-label="Sommaire">☰</button>
+    <button id="lSommaire" class="icone" aria-label="Sommaire" data-icone="sommaire"></button>
   </div>
   <div id="lBas" class="l-chrome l-bas">
     <div class="l-glisse">
-      <button id="lChapPrec" class="icone" aria-label="Chapitre précédent">⏮</button>
+      <button id="lChapPrec" class="icone" aria-label="Chapitre précédent" data-icone="prec"></button>
       <input id="lCurseur" type="range" min="0" max="0" step="1" value="0" aria-label="Page du chapitre">
-      <button id="lChapSuiv" class="icone" aria-label="Chapitre suivant">⏭</button>
+      <button id="lChapSuiv" class="icone" aria-label="Chapitre suivant" data-icone="suiv"></button>
     </div>
     <div class="l-outils">
       <div class="bascule" role="group" aria-label="Mode de lecture">
-        <button data-mode="ecoute" aria-pressed="false">🎧 Écouter</button>
-        <button class="actif" data-mode="lecture" aria-pressed="true">📖 Lire</button>
+        <button data-mode="ecoute" aria-pressed="false"><i data-icone="ecoute"></i>Écouter</button>
+        <button class="actif" data-mode="lecture" aria-pressed="true"><i data-icone="lire"></i>Lire</button>
       </div>
       <button id="lAa" class="l-aa" aria-label="Affichage du texte">Aa</button>
     </div>
@@ -159,7 +168,7 @@
 <!-- Sommaire -->
 <div id="sommaire" class="voile" hidden>
   <div class="panneau" role="dialog" aria-label="Sommaire">
-    <div class="panneau-tete"><h2>Sommaire</h2><button id="fermerSommaire" class="icone" aria-label="Fermer">✕</button></div>
+    <div class="panneau-tete"><h2>Sommaire</h2><button id="fermerSommaire" class="icone" aria-label="Fermer" data-icone="fermer"></button></div>
     <ol id="listeSommaire" class="liste-sommaire"></ol>
   </div>
 </div>

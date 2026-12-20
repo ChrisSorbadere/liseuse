@@ -1,6 +1,6 @@
 {
   "name": "liseuse",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "Liseuse — lecture à voix haute de PDF et EPUB",

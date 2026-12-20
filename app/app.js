@@ -7,8 +7,10 @@ import { obtenirLecteur } from './lib/lecteur.js';
 import { creerLecture } from './lecture.js';
 import { creerMaj } from './maj.js';
 import * as sauvegarde from './sauvegarde.js';
+import { ICONES, poserIcone } from './icones.js';
+import { romain, compteur, onde, cadran } from './studio.js';
 
-const VERSION = '0.5.0'; // à changer avec app/version.json et package.json
+const VERSION = '0.6.0'; // à changer avec app/version.json et package.json
 const $ = (id) => document.getElementById(id);
 const Lecteur = obtenirLecteur();
 
@@ -38,6 +40,7 @@ function pourcent(meta) {
 function vitesse() { return Number(localStorage.getItem('vitesse') || 1); }
 function fmtVitesse(v) { return v.toFixed(1).replace('.', ',') + '×'; }
 const langTag = (l) => (l === 'es' ? 'es-ES' : 'fr-FR');
+const VOIX = { fr: 'Siwis', es: 'Davefx' }; // voix SherpaTTS conseillées
 
 function afficherVue(nom) {
   vue = nom;
@@ -46,7 +49,11 @@ function afficherVue(nom) {
   $('vLecteur').hidden = nom !== 'lecteur';
   $('vReglages').hidden = nom !== 'reglages';
   $('retour').hidden = nom === 'accueil';
-  $('reglages').hidden = nom === 'reglages';
+  $('reglages').hidden = nom !== 'accueil';
+  $('bSommaire').hidden = nom !== 'lecteur';
+  $('logo').hidden = nom !== 'accueil';
+  $('titreBarre').hidden = nom === 'accueil';
+  document.querySelector('.barre').classList.toggle('mono', nom === 'lecteur');
   $('titreBarre').textContent = nom === 'lecteur' && doc ? doc.titre : nom === 'reglages' ? 'Réglages' : 'Liseuse';
   if (nom === 'accueil') rafraichirAccueil();
   if (nom === 'reglages') rafraichirReglages();
@@ -61,36 +68,51 @@ async function rafraichirAccueil() {
   $('vide').hidden = docs.length > 0;
   const dernier = docs.find((d) => !d.fini && d.position > 0) || null;
   $('reprendre').hidden = !dernier;
+  $('titreListe').textContent = docs.length ? `Bibliothèque — ${docs.length}` : 'Bibliothèque';
   if (dernier) {
-    $('rTitre').textContent = dernier.titre;
-    $('rChapitre').textContent = `${pourcent(dernier)} % lu`;
-    $('rJauge').style.width = pourcent(dernier) + '%';
     const m = dernier.mode === 'lecture' ? 'lecture' : 'ecoute';
-    $('rBouton').textContent = m === 'lecture' ? '📖 Lire la suite' : '▶ Écouter la suite';
-    $('rAutre').textContent = m === 'lecture' ? '🎧 Écouter' : '📖 Lire';
+    $('rTitre').textContent = dernier.titre;
+    $('rAuteur').textContent = [dernier.auteur, `voix ${VOIX[dernier.langue] || VOIX.fr}`].filter(Boolean).join(' · ');
+    $('rPhrase').textContent = compteur(dernier.position);
+    $('rPc').textContent = `${pourcent(dernier)} %`;
+    $('rTotal').textContent = compteur(dernier.total);
+    poserIcone($('rBouton'), m === 'lecture' ? 'lire' : 'play', m === 'lecture' ? 'Lire' : 'Écouter');
+    poserIcone($('rAutre'), m === 'lecture' ? 'ecoute' : 'lire', m === 'lecture' ? 'Écouter' : 'Lire');
+    $('rBouton').setAttribute('aria-label', m === 'lecture' ? 'Lire la suite' : 'Écouter la suite');
     $('rAutre').setAttribute('aria-label', m === 'lecture' ? 'Écouter ce document' : 'Lire ce document');
     $('rBouton').onclick = () => ouvrirDocument(dernier.id, true, m);
     $('rAutre').onclick = () => ouvrirDocument(dernier.id, false, m === 'lecture' ? 'ecoute' : 'lecture');
+    $('rChapitre').textContent = '';
+    biblio.ouvrir(dernier.id).then((d) => {
+      if (!d || $('rTitre').textContent !== d.titre) return;
+      const c = chapitreDe(d, Math.min(d.position, d.phrases.length - 1));
+      $('rChapitre').textContent = d.chapitres.length > 1 ? `Ch. ${romain(c + 1)} / ${romain(d.chapitres.length)}` : '';
+      onde($('rOnde'), d.phrases, d.id + ':48', 48).avancer(d.phrases.length ? d.position / d.phrases.length : 0);
+    }).catch(() => { /* carte sans onde */ });
   }
   for (const d of docs) {
     const li = document.createElement('li');
     li.className = 'doc';
     const ouvrir = document.createElement('button');
     ouvrir.className = 'ouvrir';
+    const tuile = document.createElement('span'); tuile.className = 'tuile'; tuile.innerHTML = ICONES[d.type === 'pdf' ? 'pdf' : 'epub'];
+    const corps = document.createElement('span'); corps.className = 'd-corps';
     const t = document.createElement('span'); t.className = 'd-titre'; t.textContent = d.titre;
     const s = document.createElement('span'); s.className = 'd-sous';
-    const b = document.createElement('span'); b.className = 'badge'; b.textContent = d.langue.toUpperCase();
-    s.append(b, `${d.mode === 'lecture' ? '📖' : '🎧'} ${d.type.toUpperCase()} · ${d.fini ? 'terminé' : pourcent(d) + ' %'}${d.auteur ? ' · ' + d.auteur : ''}`);
-    ouvrir.append(t, s);
+    s.textContent = [d.auteur || (d.type === 'pdf' ? 'PDF' : 'EPUB'), d.langue.toUpperCase(), d.fini ? 'terminé' : pourcent(d) + ' %', d.mode === 'lecture' ? 'lire' : 'écoute'].join(' · ');
+    const jauge = document.createElement('span'); jauge.className = 'mini';
+    const j = document.createElement('i'); j.style.width = (d.fini ? 100 : pourcent(d)) + '%'; jauge.append(j);
+    corps.append(t, s, jauge);
+    ouvrir.append(tuile, corps);
     ouvrir.onclick = () => ouvrirDocument(d.id, false);
     const suppr = document.createElement('button');
     suppr.className = 'suppr';
     suppr.setAttribute('aria-label', 'Supprimer ' + d.titre);
-    suppr.textContent = '✕';
+    suppr.innerHTML = ICONES.fermer;
     suppr.onclick = async () => {
       if (!suppr.classList.contains('confirmer')) {
         suppr.classList.add('confirmer'); suppr.textContent = 'Supprimer ?';
-        setTimeout(() => { suppr.classList.remove('confirmer'); suppr.textContent = '✕'; }, 4000);
+        setTimeout(() => { suppr.classList.remove('confirmer'); suppr.innerHTML = ICONES.fermer; }, 4000);
         return;
       }
       if (doc && doc.id === d.id) { await Lecteur.stop(); doc = null; }
@@ -217,20 +239,29 @@ function afficherLecture() {
   if (!doc) return;
   const total = doc.phrases.length;
   const c = chapitreDe(doc, index);
+  $('lChapNum').textContent = doc.chapitres.length > 1 ? `Chapitre ${romain(c + 1)}` : (doc.type === 'pdf' ? 'Document' : 'Texte');
+  $('lVoix').textContent = `Voix ${doc.langue === 'es' ? 'ES' : 'FR'} · ${VOIX[doc.langue] || VOIX.fr}`;
   $('lChapitre').textContent = doc.chapitres[c] ? doc.chapitres[c].titre : '';
   const zone = $('lTexte');
   zone.textContent = '';
-  for (let i = Math.max(0, index - 1); i < Math.min(total, index + 6); i++) {
-    const p = document.createElement('p');
-    p.textContent = doc.phrases[i];
-    if (i === index) p.className = 'courante';
-    zone.append(p);
+  const p = document.createElement('p');
+  for (let i = index; i < Math.min(total, index + 3); i++) {
+    const sp = document.createElement('span');
+    sp.textContent = doc.phrases[i] + ' ';
+    if (i === index) sp.className = 'courante';
+    p.append(sp);
   }
-  const cour = zone.querySelector('.courante');
-  if (cour) zone.scrollTop = Math.max(0, cour.offsetTop - zone.offsetTop - 12);
-  $('lJauge').style.width = (total ? (index / total) * 100 : 0) + '%';
-  $('lPos').textContent = `Phrase ${Math.min(index + 1, total)} / ${total} · ${total ? Math.round((index / total) * 100) : 0} %`;
-  $('bLire').textContent = enLecture ? '⏸' : '▶';
+  zone.append(p);
+  zone.scrollTop = 0;
+  onde($('lOnde'), doc.phrases, doc.id + ':56', 56).avancer(total ? index / total : 0);
+  const pos = $('lPos');
+  const reste = Math.max(0, total - index - 1);
+  pos.dataset.phrase = Math.min(index + 1, total);
+  pos.textContent = '';
+  for (const t of [compteur(Math.min(index + 1, total)), `−${reste.toLocaleString('fr-FR')} phrase${reste > 1 ? 's' : ''}`, `${total ? Math.round((index / total) * 100) : 0} %`]) {
+    const sp = document.createElement('span'); sp.textContent = t; pos.append(sp);
+  }
+  poserIcone($('bLire'), enLecture ? 'pause' : 'play');
   $('bLire').setAttribute('aria-label', enLecture ? 'Pause' : 'Lecture');
 }
 
@@ -419,7 +450,10 @@ $('bSuiv').onclick = () => allerA(index + 1, false);
 $('bSommaire').onclick = ouvrirSommaire;
 $('fermerSommaire').onclick = () => { $('sommaire').hidden = true; };
 $('sommaire').onclick = (e) => { if (e.target.id === 'sommaire') $('sommaire').hidden = true; };
+for (const el of document.querySelectorAll('[data-icone]')) el.innerHTML = ICONES[el.dataset.icone] || '';
 $('vitesse').value = vitesse();
+const leCadran = cadran({ zone: $('cadran'), graduations: $('cadranGraduations'), aiguille: $('cadranAiguille'), curseur: $('vitesse') });
+leCadran.montrer(vitesse());
 $('vitesseVal').textContent = fmtVitesse(vitesse());
 $('vitesse').oninput = () => { $('vitesseVal').textContent = fmtVitesse(Number($('vitesse').value)); };
 $('vitesse').onchange = () => { const v = Number($('vitesse').value); localStorage.setItem('vitesse', v); Lecteur.setRate({ rate: v }); };

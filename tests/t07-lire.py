@@ -103,7 +103,7 @@ with sync_playwright() as p:
 
     # Reprise : l'accueil propose de reprendre la lecture
     expect(pg.locator('#reprendre')).to_be_visible()
-    verifie('Lire la suite' in pg.inner_text('#rBouton'), 'accueil : « Lire la suite » (dernier mode)')
+    verifie(pg.get_attribute('#rBouton', 'aria-label') == 'Lire la suite' and 'Lire' in pg.inner_text('#rBouton'), 'accueil : bouton principal « Lire » (dernier mode)')
     verifie('Écouter' in pg.inner_text('#rAutre'), 'accueil : raccourci vers l’autre mode')
     pg.screenshot(path='/tmp/accueil-reprendre.png')
     pos_lue = pg.evaluate("(async () => { const m = await import('./lib/biblio.js'); return (await m.lister())[0].position; })()")
@@ -116,7 +116,7 @@ with sync_playwright() as p:
     chrome(pg)
     pg.click('#lBas .bascule [data-mode="ecoute"]')
     expect(pg.locator('#vLecteur')).to_be_visible()
-    verifie(int(pg.inner_text('#lPos').split()[1]) - 1 == pos_lue, 'Lire → Écouter : même phrase')
+    verifie(int(pg.get_attribute('#lPos', 'data-phrase')) - 1 == pos_lue, 'Lire → Écouter : même phrase')
     pg.click('#bLire'); time.sleep(0.3)
     a = pg.evaluate('window.appels')
     st = [x for x in a if x[0] == 'start'][-1]

@@ -59,9 +59,9 @@ with sync_playwright() as p:
     pg.click('#bLire'); time.sleep(0.8)
     a = pg.evaluate('window.appels')
     verifie(a[0][0] == 'start' and a[0][1] == 'fr-FR', 'lecture lancée en français (détection automatique)')
-    verifie('⏸' in pg.inner_text('#bLire'), 'bouton en mode pause pendant la lecture')
+    verifie(pg.get_attribute('#bLire', 'aria-label') == 'Pause', 'bouton en mode pause pendant la lecture')
     pg.click('#bLire'); time.sleep(0.2)
-    idx = int(pg.inner_text('#lPos').split()[1]) - 1
+    idx = int(pg.get_attribute('#lPos', 'data-phrase')) - 1
     verifie(idx > 0, f'la position avance (phrase {idx + 1})')
 
     # Sommaire
@@ -79,7 +79,7 @@ with sync_playwright() as p:
 
     # Reprise après fermeture
     pg.click('#bLire'); time.sleep(0.6); pg.click('#bLire'); time.sleep(1)
-    pos_avant = pg.inner_text('#lPos').split()[1]
+    pos_avant = pg.get_attribute('#lPos', 'data-phrase')
     pg.reload()
     expect(pg.locator('#reprendre')).to_be_visible()
     verifie(True, 'accueil : carte « Reprendre » après redémarrage')
