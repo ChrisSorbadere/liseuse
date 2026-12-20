@@ -10,7 +10,7 @@ import * as sauvegarde from './sauvegarde.js';
 import { ICONES, poserIcone } from './icones.js';
 import { romain, compteur, onde, cadran } from './studio.js';
 
-const VERSION = '0.6.0'; // à changer avec app/version.json et package.json
+const VERSION = '0.6.1'; // à changer avec app/version.json et package.json
 const $ = (id) => document.getElementById(id);
 const Lecteur = obtenirLecteur();
 
@@ -42,6 +42,13 @@ function fmtVitesse(v) { return v.toFixed(1).replace('.', ',') + '×'; }
 const langTag = (l) => (l === 'es' ? 'es-ES' : 'fr-FR');
 const VOIX = { fr: 'Siwis', es: 'Davefx' }; // voix SherpaTTS conseillées
 
+// Hauteur réelle de la barre du haut (elle grandit si le texte du téléphone est agrandi)
+function mesurerBarre() {
+  const h = document.querySelector('.barre').getBoundingClientRect().height;
+  if (h) document.documentElement.style.setProperty('--h-barre', h + 'px');
+}
+window.addEventListener('resize', mesurerBarre);
+
 function afficherVue(nom) {
   vue = nom;
   if (nom !== 'lire' && lecture.ouvert) lecture.fermer();
@@ -55,6 +62,7 @@ function afficherVue(nom) {
   $('titreBarre').hidden = nom === 'accueil';
   document.querySelector('.barre').classList.toggle('mono', nom === 'lecteur');
   $('titreBarre').textContent = nom === 'lecteur' && doc ? doc.titre : nom === 'reglages' ? 'Réglages' : 'Liseuse';
+  mesurerBarre();
   if (nom === 'accueil') rafraichirAccueil();
   if (nom === 'reglages') rafraichirReglages();
   window.scrollTo(0, 0);
@@ -245,7 +253,7 @@ function afficherLecture() {
   const zone = $('lTexte');
   zone.textContent = '';
   const p = document.createElement('p');
-  for (let i = index; i < Math.min(total, index + 3); i++) {
+  for (let i = index; i < Math.min(total, index + 8); i++) {
     const sp = document.createElement('span');
     sp.textContent = doc.phrases[i] + ' ';
     if (i === index) sp.className = 'courante';

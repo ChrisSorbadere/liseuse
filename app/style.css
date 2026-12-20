@@ -37,7 +37,9 @@ svg.i { width:22px; height:22px; flex:none; }
 main { max-width:680px; margin:0 auto; padding:6px 16px 16px; }
 
 /* ---------- Éléments communs ---------- */
-.eti { display:flex; justify-content:space-between; gap:12px; font:500 .7rem var(--f-chiffres); letter-spacing:.1em; text-transform:uppercase; color:var(--c-laiton); }
+.eti { display:flex; justify-content:space-between; gap:12px; min-width:0; font:500 .7rem var(--f-chiffres); letter-spacing:.1em; text-transform:uppercase; color:var(--c-laiton); }
+.eti > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.eti > span:first-child { flex:none; max-width:60%; }
 .eti .point::before { content:"●"; margin-right:7px; font-size:.65rem; vertical-align:1px; }
 .onde { display:flex; align-items:center; gap:2px; height:46px; margin:16px 0 8px; }
 .onde i { flex:1; min-height:3px; border-radius:2px; background:#3a4047; transition:background-color var(--duree) ease-out; }
@@ -57,7 +59,7 @@ main { max-width:680px; margin:0 auto; padding:6px 16px 16px; }
 .c-titre { margin:8px 0 2px; font-size:1.3rem; font-weight:700; line-height:1.2; text-wrap:balance; }
 .c-aut { color:var(--c-texte-2); font-size:.88rem; }
 .c-bts { display:flex; gap:10px; margin-top:14px; }
-.liste { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+.liste { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:minmax(0, 1fr); gap:8px; }
 .doc { display:flex; align-items:center; gap:4px; padding:10px 4px 10px 10px; border-radius:var(--rayon-2); background:var(--c-surface); border:1px solid var(--c-bordure); }
 .doc .ouvrir { flex:1; min-width:0; display:flex; align-items:center; gap:12px; text-align:left; min-height:48px; padding:0; }
 .tuile { width:46px; height:46px; flex:none; border-radius:12px; display:grid; place-items:center; color:var(--c-laiton); background:var(--c-surface-2); border:1px solid var(--c-bordure-2); }
@@ -83,23 +85,26 @@ main { max-width:680px; margin:0 auto; padding:6px 16px 16px; }
 .bascule button.actif { background:linear-gradient(180deg, #2c3137, #23272c); color:var(--c-texte); box-shadow:0 2px 6px rgba(0,0,0,.4), var(--relief); }
 
 /* ---------- Écoute ---------- */
-#vLecteur:not([hidden]) { display:flex; flex-direction:column; min-height:calc(100vh - 80px - env(safe-area-inset-top)); }
-.lcd { border-radius:18px; padding:18px; background:var(--c-creux); border:1px solid #23282d; box-shadow:inset 0 2px 12px rgba(0,0,0,.7); }
+/* L'écran d'écoute tient toujours dans la hauteur visible : le texte se resserre, le cadran et les boutons restent en bas. */
+#vLecteur:not([hidden]) { display:flex; flex-direction:column; height:calc(100vh - var(--h-barre, 64px) - 22px - env(safe-area-inset-bottom)); height:calc(100dvh - var(--h-barre, 64px) - 22px - env(safe-area-inset-bottom)); min-height:340px; }
+#vLecteur .bascule { flex:none; }
+.lcd { flex:1; min-height:0; display:flex; flex-direction:column; border-radius:18px; padding:clamp(12px, 4vw, 18px); background:var(--c-creux); border:1px solid #23282d; box-shadow:inset 0 2px 12px rgba(0,0,0,.7); }
 .lcd .eti { color:var(--c-phos); }
-.l-chapitre { margin:8px 0 12px; font-weight:700; font-size:1.05rem; line-height:1.3; text-wrap:balance; }
-.l-texte { max-height:34vh; overflow:hidden; }
-.l-texte p { margin:0; font:400 1.15rem/1.55 var(--f-lecture); color:#7a8088; text-wrap:pretty; }
+.l-chapitre { flex:none; margin:8px 0 10px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; font-weight:700; font-size:1.05rem; line-height:1.3; text-wrap:balance; }
+.l-texte { flex:1; min-height:1.6em; overflow:hidden; -webkit-mask-image:linear-gradient(#000 70%, transparent); mask-image:linear-gradient(#000 70%, transparent); }
+.l-texte p { margin:0; font:400 1.1rem/1.5 var(--f-lecture); color:#7a8088; text-wrap:pretty; }
 .l-texte .courante { color:#e7e4dc; }
-.lcd .onde { height:40px; margin:16px 0 6px; }
-.console { margin-top:auto; padding-top:18px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
-.cadran { position:relative; width:150px; height:150px; flex:none; touch-action:none; cursor:grab; }
+.lcd .onde { flex:none; height:36px; margin:12px 0 6px; }
+.lcd .tc { flex:none; }
+.console { flex:none; padding-top:14px; display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.cadran { position:relative; width:clamp(104px, 34vw, 150px); height:clamp(104px, 34vw, 150px); flex:none; touch-action:none; cursor:grab; }
 .cadran svg { width:100%; height:100%; display:block; }
-.cadran-val { position:absolute; left:0; right:0; top:92px; text-align:center; pointer-events:none; line-height:1.1; }
-.cadran-val b { display:block; font:500 1.05rem var(--f-chiffres); color:var(--c-texte); }
+.cadran-val { position:absolute; left:0; right:0; top:60%; text-align:center; pointer-events:none; line-height:1.1; }
+.cadran-val b { display:block; font:500 clamp(.8rem, 3.6vw, 1.05rem) var(--f-chiffres); color:var(--c-texte); }
 .cadran-val small { font:500 .52rem var(--f-chiffres); letter-spacing:.18em; text-transform:uppercase; color:var(--c-texte-2); }
-.commandes { display:flex; align-items:center; gap:12px; }
-.rond { width:52px; height:52px; border-radius:50%; display:grid; place-items:center; background:var(--c-surface-2); border:1px solid var(--c-bordure-2); color:var(--c-texte); }
-.rond.grand { width:76px; height:76px; border:0; color:var(--c-sur-laiton); background:radial-gradient(circle at 35% 30%, #f0c46e, #b9852f); box-shadow:0 10px 24px rgba(217,168,78,.25), inset 0 2px 0 rgba(255,255,255,.35); }
+.commandes { display:flex; align-items:center; gap:clamp(6px, 2.5vw, 12px); }
+.rond { width:clamp(44px, 12.5vw, 52px); height:clamp(44px, 12.5vw, 52px); flex:none; border-radius:50%; display:grid; place-items:center; background:var(--c-surface-2); border:1px solid var(--c-bordure-2); color:var(--c-texte); }
+.rond.grand { width:clamp(62px, 18vw, 76px); height:clamp(62px, 18vw, 76px); border:0; color:var(--c-sur-laiton); background:radial-gradient(circle at 35% 30%, #f0c46e, #b9852f); box-shadow:0 10px 24px rgba(217,168,78,.25), inset 0 2px 0 rgba(255,255,255,.35); }
 .rond.grand svg.i { width:30px; height:30px; }
 .rond.grand svg.i * { fill:currentColor; }
 
@@ -229,3 +234,5 @@ body:has(.bandeau-maj) .message { bottom:calc(136px + env(safe-area-inset-bottom
 .fichier-bouton { display:flex; align-items:center; justify-content:center; position:relative; }
 .fichier-bouton input { position:absolute; inset:0; opacity:0; cursor:pointer; }
 .fichier-bouton:focus-within { outline:2px solid var(--c-laiton); outline-offset:2px; }
+/* sur l'écran d'écoute, les messages s'affichent en haut pour ne pas cacher les commandes */
+body:has(#vLecteur:not([hidden])) .message { bottom:auto; top:calc(var(--h-barre, 64px) + 8px); }
