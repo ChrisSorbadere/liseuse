@@ -36,3 +36,31 @@ for (const ncx of [false, true]) {
 test('fichier qui n’est pas un EPUB → erreur claire', async () => {
   await assert.rejects(lireEpub(new TextEncoder().encode('pas un zip').buffer, { JSZip, DOMParser }), /EPUB illisible/);
 });
+
+test('italique, gras (balises et classes CSS), images et couverture', async () => {
+  const { construireDocument } = await import('../app/lib/document.js');
+  const z = await JSZip.loadAsync(await fabriquerEpub());
+  const opf = await z.file('OEBPS/content.opf').async('string');
+  z.file('OEBPS/content.opf', opf.replace('<item id="c0"', '<item id="s" href="s.css" media-type="text/css"/><item id="k" href="k.jpg" media-type="image/jpeg" properties="cover-image"/><item id="g" href="img/g.png" media-type="image/png"/><item id="c0"'));
+  z.file('OEBPS/s.css', '/* x */ .ita, em.z { font-style: italic } span.fort { font-weight:bold; }');
+  z.file('OEBPS/k.jpg', 'K'); z.file('OEBPS/img/g.png', 'G');
+  z.file('OEBPS/texte/ch1.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml"><body><h1><b>Chapitre 1</b></h1><p>Le   bateau <i>Marie  Rose</i> partit. Un <span class="ita">vent</span> <span class="fort">fort</span> !</p><img src="../img/g.png" alt="Le port"/><p>Vers midi, plus rien.</p></body></html>');
+  const lu = await lireEpub(await z.generateAsync({ type: 'arraybuffer' }), { JSZip, DOMParser });
+  assert.equal(lu.couverture, 'OEBPS/k.jpg');
+  const d = construireDocument(lu, { type: 'epub' });
+  const stylise = d.phrases.map((p, i) => (d.styles[i] || []).map(([a, b, f]) => [p.slice(a, b), f]));
+  assert.equal(d.phrases[1], 'Le bateau Marie Rose partit.');
+  assert.deepEqual(stylise.slice(0, 4), [[], [['Marie Rose', 1]], [['vent', 1], ['fort', 2]], []]);
+  assert.deepEqual(d.images, [{ chapitre: 0, avant: 3, src: 'OEBPS/img/g.png', alt: 'Le port' }]);
+  assert.ok(lu.fichiers.has('OEBPS/img/g.png'));
+});
+
+test('retour à la ligne dans le fichier : ce n’est pas un nouveau paragraphe', async () => {
+  const { construireDocument, memeEndroit } = await import('../app/lib/document.js');
+  const z = await JSZip.loadAsync(await fabriquerEpub());
+  z.file('OEBPS/texte/ch1.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Chapitre 1</h1>\n<p>Alice était lasse d’être\n    assise au bord de\n l’eau. Elle se leva.</p>\n</body></html>');
+  const d = construireDocument(await lireEpub(await z.generateAsync({ type: 'arraybuffer' }), { JSZip, DOMParser }), { type: 'epub' });
+  assert.deepEqual(d.phrases.slice(0, 3), ['Chapitre 1', 'Alice était lasse d’être assise au bord de l’eau.', 'Elle se leva.']);
+  assert.equal(memeEndroit(['Chapitre 1', 'Alice était lasse d’être', 'assise au bord de', 'l’eau.', 'Elle se leva.'], 4, d.phrases), 2);
+  assert.equal(memeEndroit(['Chapitre 1', 'Alice était lasse d’être', 'assise au bord de', 'l’eau.', 'Elle se leva.'], 2, d.phrases), 1);
+});

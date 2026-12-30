@@ -1,6 +1,8 @@
 // Liseuse — mode Lire : le texte en pages (ou en défilement continu), avec réglages de confort.
 // Le module affiche un chapitre à la fois. Il signale la phrase en haut de la page (position partagée avec l'écoute).
 
+import { avancement } from './lib/document.js';
+
 const CLE = 'lecture-reglages';
 const DEFAUT = { theme: 'papier', taille: 20, police: 'literata', interligne: '1.6', marges: '24', align: 'justifie', mise: 'pages', eveil: true };
 const COULEUR_BARRE = { papier: '#f7f2e8', sepia: '#efe3cc', nuit: '#16181c', noir: '#000000' };
@@ -36,7 +38,7 @@ function estTitre(phrase) {
 export function creerLecture(o) {
   const $ = (id) => document.getElementById(id);
   const vue = $('vLire'), cadre = $('lCadre'), flux = $('lFlux');
-  let doc = null, chap = 0, page = 0, nbPages = 1, pas = 1, spans = [], index = 0;
+  let doc = null, fichiers = {}, chap = 0, page = 0, nbPages = 1, pas = 1, spans = [], index = 0;
   let reg = lireReglages();
   let audio = { lecture: false, suivre: true, index: -1 };
   let verrou = null, chromeVisible = false, minuteChrome = null;
@@ -104,7 +106,17 @@ export function creerLecture(o) {
   function phraseSpan(i) {
     const s = document.createElement('span');
     s.dataset.i = i;
-    s.textContent = doc.phrases[i];
+    const t = doc.phrases[i];
+    let fait = 0;
+    for (const [a, b, f] of (doc.styles && doc.styles[i]) || []) { // italique et gras du livre
+      if (a < fait || b <= a) continue;
+      s.append(t.slice(fait, a));
+      const e = document.createElement(f & 1 ? 'em' : 'strong');
+      if (f === 3) { const g = document.createElement('strong'); g.textContent = t.slice(a, b); e.append(g); } else e.textContent = t.slice(a, b);
+      s.append(e);
+      fait = b;
+    }
+    s.append(t.slice(fait));
     return s;
   }
   function remplir(el, a, b) {
@@ -113,16 +125,36 @@ export function creerLecture(o) {
       el.append(phraseSpan(i));
     }
   }
+  // Illustrations placées avant la phrase « avant » ; taille fixée d'avance pour que le découpage en pages soit juste.
+  function ajouterImages(c, avant) {
+    for (const im of doc.images || []) {
+      const f = im.chapitre === c && im.avant === avant && fichiers[im.src];
+      if (!f) continue;
+      const st = getComputedStyle(flux);
+      const l = flux.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
+      const k = Math.min(1, l / f.l, (cadre.clientHeight * 0.9) / f.h);
+      const fig = document.createElement('figure');
+      const img = document.createElement('img');
+      img.src = f.src;
+      img.alt = im.alt || '';
+      img.draggable = false;
+      img.style.width = Math.floor(f.l * k) + 'px';
+      img.style.height = Math.floor(f.h * k) + 'px';
+      fig.append(img);
+      flux.append(fig);
+    }
+  }
   function construireChapitre(c) {
     chap = c;
     flux.textContent = '';
     const [debut, fin] = limites(c);
     const paras = paragraphesDe(doc, debut, fin);
     let k = 0;
+    ajouterImages(c, debut);
     const tete = document.createElement('header');
     tete.className = 'l-tete';
     const h = document.createElement('h2');
-    if (paras.length && paras[0][1] - paras[0][0] === 1 && estTitre(doc.phrases[paras[0][0]])) {
+    if (paras.length && ((paras[0][1] - paras[0][0] === 1 && estTitre(doc.phrases[paras[0][0]])) || doc.phrases.slice(...paras[0]).join(' ') === doc.chapitres[c].titre)) {
       remplir(h, paras[0][0], paras[0][1]);
       k = 1;
     } else {
@@ -136,11 +168,13 @@ export function creerLecture(o) {
     let premier = true;
     for (; k < paras.length; k++) {
       const [a, b] = paras[k];
+      if (a !== debut) ajouterImages(c, a);
       const p = document.createElement('p');
       if (premier) { p.className = 'premier'; premier = false; }
       remplir(p, a, b);
       flux.append(p);
     }
+    ajouterImages(c, fin);
     if (c === doc.chapitres.length - 1) {
       const f = document.createElement('div');
       f.className = 'l-fin';
@@ -226,7 +260,7 @@ export function creerLecture(o) {
   function majPied() {
     if (!doc) return;
     const titre = doc.chapitres[chap] ? doc.chapitres[chap].titre : '';
-    const pc = doc.phrases.length ? Math.round((index / doc.phrases.length) * 100) : 0;
+    const pc = Math.round(avancement(index, doc.phrases.length, doc.depart) * 100);
     $('lpChap').textContent = titre;
     $('lhChap').textContent = titre;
     $('lpNum').textContent = reg.mise === 'pages' ? `${page + 1} / ${nbPages} · ${pc} %` : `${pc} %`;
@@ -388,8 +422,9 @@ export function creerLecture(o) {
   return {
     get index() { return index; },
     get ouvert() { return !vue.hidden; },
-    ouvrir(d, i, etatAudio) {
+    ouvrir(d, i, etatAudio, imgs = {}) {
       doc = d;
+      fichiers = imgs;
       vue.hidden = false;
       document.body.classList.add('immersif');
       $('lhTitre').textContent = d.titre;

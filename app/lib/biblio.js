@@ -31,15 +31,21 @@ export function idPour(nom, taille) {
   return 'd' + (h >>> 0).toString(36);
 }
 
-export async function ajouter(id, doc, extra = {}) {
+// Version du contenu enregistré : 2 = couverture, images, italique et gras.
+export const FORMAT = 2;
+const contenuDe = (id, doc) => ({ id, phrases: doc.phrases, chapitres: doc.chapitres, paragraphes: doc.paragraphes || null, styles: doc.styles || {}, images: doc.images || [] });
+const cleImages = (id) => id + ':images'; // rangées à part : lues seulement par le mode Lire
+
+export async function ajouter(id, doc, extra = {}, fichiers = {}) {
   const meta = {
     id, titre: doc.titre, auteur: doc.auteur, type: doc.type, langue: doc.langue,
-    total: doc.phrases.length, chapitres: doc.chapitres.length, position: 0, fini: false,
+    total: doc.phrases.length, chapitres: doc.chapitres.length, position: doc.depart || 0, depart: doc.depart || 0, fini: false, format: FORMAT,
     ajoute: Date.now(), ouvert: Date.now(), ...extra,
   };
   await tx(['meta', 'contenu'], 'readwrite', (t) => {
     t.objectStore('meta').put(meta);
-    t.objectStore('contenu').put({ id, phrases: doc.phrases, chapitres: doc.chapitres, paragraphes: doc.paragraphes || null });
+    t.objectStore('contenu').put(contenuDe(id, doc));
+    t.objectStore('contenu').put({ id: cleImages(id), fichiers });
   });
   return meta;
 }
@@ -55,7 +61,21 @@ export async function ouvrir(id) {
     tx(['contenu'], 'readonly', (t) => t.objectStore('contenu').get(id)),
   ]);
   if (!meta || !contenu) return null;
-  return { ...meta, phrases: contenu.phrases, chapitres: contenu.chapitres, paragraphes: contenu.paragraphes || null };
+  return { ...meta, phrases: contenu.phrases, chapitres: contenu.chapitres, paragraphes: contenu.paragraphes || null, styles: contenu.styles || {}, images: contenu.images || [] };
+}
+
+export function lireImages(id) {
+  return tx(['contenu'], 'readonly', (t) => t.objectStore('contenu').get(cleImages(id))).then((r) => (r && r.fichiers) || {});
+}
+
+// Document ajouté avec une ancienne version : nouveau contenu, même place dans le livre.
+export async function enrichir(id, doc, champs, fichiers = {}) {
+  const meta = await tx(['meta'], 'readonly', (t) => t.objectStore('meta').get(id));
+  await tx(['meta', 'contenu'], 'readwrite', (t) => {
+    t.objectStore('meta').put({ ...meta, ...champs, total: doc.phrases.length, chapitres: doc.chapitres.length, format: FORMAT });
+    t.objectStore('contenu').put(contenuDe(id, doc));
+    t.objectStore('contenu').put({ id: cleImages(id), fichiers });
+  });
 }
 
 export async function majMeta(id, champs) {
@@ -67,7 +87,7 @@ export async function majMeta(id, champs) {
 }
 
 export function supprimer(id) {
-  return tx(['meta', 'contenu'], 'readwrite', (t) => { t.objectStore('meta').delete(id); t.objectStore('contenu').delete(id); });
+  return tx(['meta', 'contenu'], 'readwrite', (t) => { t.objectStore('meta').delete(id); t.objectStore('contenu').delete(id); t.objectStore('contenu').delete(cleImages(id)); });
 }
 
 // Sauvegarde : tout lire d'un coup, et réécrire un document tel quel.
@@ -79,6 +99,6 @@ export async function toutLire() {
   return { metas, contenus };
 }
 
-export function ecrire(meta, contenu) {
-  return tx(['meta', 'contenu'], 'readwrite', (t) => { t.objectStore('meta').put(meta); t.objectStore('contenu').put(contenu); });
+export function ecrire(meta, contenu, fichiers = {}) {
+  return tx(['meta', 'contenu'], 'readwrite', (t) => { t.objectStore('meta').put(meta); t.objectStore('contenu').put(contenu); t.objectStore('contenu').put({ id: cleImages(meta.id), fichiers }); });
 }

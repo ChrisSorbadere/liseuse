@@ -84,7 +84,8 @@ async function pageDeDestination(doc, dest) {
   } catch { return null; }
 }
 
-export async function lirePdf(buffer, pdfjsLib) {
+// vignette (facultatif) : reçoit la première page et renvoie l'image de couverture.
+export async function lirePdf(buffer, pdfjsLib, vignette) {
   let doc;
   try { doc = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise; } catch (e) {
     if (e && e.name === 'PasswordException') throw new Error('PDF protégé par un mot de passe');
@@ -132,6 +133,8 @@ export async function lirePdf(buffer, pdfjsLib) {
       if (/[\p{L}\p{N}]/u.test(texte)) chapitres.push({ titre: d.titre, texte });
     });
   }
+  let couverture = '';
+  if (vignette) { try { couverture = await vignette(await doc.getPage(1)); } catch { /* sans couverture */ } }
   try { await (doc.destroy ? doc.destroy() : doc.loadingTask?.destroy()); } catch { }
-  return { titre: (meta.Title || '').trim(), auteur: (meta.Author || '').trim(), langueDeclaree: '', chapitres };
+  return { titre: (meta.Title || '').trim(), auteur: (meta.Author || '').trim(), langueDeclaree: '', chapitres, couverture };
 }

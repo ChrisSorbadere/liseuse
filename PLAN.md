@@ -127,3 +127,10 @@ But : plus jamais de réinstallation pour une modification de l'interface ; bibl
 Fichiers : app/maj.js, app/sauvegarde.js, app/version.json, .github/workflows/web.yml, capacitor.config.json (LiveUpdate), plugins Filesystem et Share
 Test : tests/t08-maj.py (rien touché → appliquée, touché → bandeau, 1 recherche/heure, APK trop ancien → « Installer », export puis restauration)
 - [x] fait (v0.5.0, APK build 11 = « natif » minimal ; à installer une fois sur le téléphone)
+
+### T18 — Livre complet : début du texte, couvertures, images, mises en valeur, temps restant, contraste
+Fichiers : app/lib/depart.js, app/lib/duree.js, app/images.js, app/lib/epub.js, app/lib/document.js, app/lib/biblio.js (format 2)
+Test : tests/t10-depart.test.mjs, tests/t04-epub.test.mjs, tests/t11-livre.py
+- [x] fait (v0.7.0 ; à valider sur le téléphone)
+- Un document ajouté avant la v0.7.0 se complète en ajoutant de nouveau le même fichier : la place est conservée.
+- Illustrations sauvegardées jusqu'à 20 Mo au total ; au-delà, le livre se complète en ajoutant de nouveau le fichier.

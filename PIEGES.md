@@ -13,5 +13,6 @@
 - [2026-12-05] La clé de signature est propre à Liseuse (alias « liseuse »), fournie par les secrets GitHub — Faire plutôt : ne jamais la régénérer.
 
 ## Pièges rencontrés
+- [2026-12-30] Avant la v0.7.0, les retours à la ligne du code d'un EPUB coupaient les phrases (faux paragraphes, pauses de la voix). Les EPUB fabriqués pour les tests ne le montraient pas : essayer aussi de vrais livres.
 - [2026-12-20] v0.6.0 : sur le téléphone, l'écran d'écoute dépassait en bas et à droite (texte agrandi par Android, tailles fixes en px). Corrigé en 0.6.1.
 - [2026-12-20] v0.3.0 : « Reader.appInfo() is not implemented on android » dans Réglages › Mise à jour. Cause : test `if (Lecteur.appInfo)` toujours vrai sur le plugin natif. Corrigé en 0.3.2 (version lue par App.getInfo()).

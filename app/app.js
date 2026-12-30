@@ -1,8 +1,10 @@
 // Liseuse — interface : bibliothèque, lecteur, sommaire, réglages.
 import { lireEpub } from './lib/epub.js';
 import { lirePdf } from './lib/pdf.js';
-import { construireDocument, chapitreDe } from './lib/document.js';
+import { construireDocument, chapitreDe, avancement, memeEndroit } from './lib/document.js';
 import * as biblio from './lib/biblio.js';
+import { secondesRestantes, duree, mesurer, oublierMesure } from './lib/duree.js';
+import { preparerImages, vignettePdf } from './images.js';
 import { obtenirLecteur } from './lib/lecteur.js';
 import { creerLecture } from './lecture.js';
 import { creerMaj } from './maj.js';
@@ -10,7 +12,7 @@ import * as sauvegarde from './sauvegarde.js';
 import { ICONES, poserIcone } from './icones.js';
 import { romain, compteur, onde, cadran } from './studio.js';
 
-const VERSION = '0.6.1'; // à changer avec app/version.json et package.json
+const VERSION = '0.7.0'; // à changer avec app/version.json et package.json
 const $ = (id) => document.getElementById(id);
 const Lecteur = obtenirLecteur();
 
@@ -35,7 +37,21 @@ function attente(texte) {
 }
 function pourcent(meta) {
   if (meta.fini) return 100;
-  return meta.total ? Math.min(100, Math.round((meta.position / meta.total) * 100)) : 0;
+  return Math.round(avancement(meta.position, meta.total, meta.depart) * 100);
+}
+function reste(d, position, mode) {
+  const s = secondesRestantes(d.phrases, position, { langue: d.langue, vitesse: vitesse(), mode });
+  return s > 0 ? `reste ${duree(s)}` : 'terminé';
+}
+// Couverture du livre ; sans image, une couverture simple avec l'initiale du titre.
+function poserCouverture(el, d) {
+  el.textContent = '';
+  if (d.couverture) {
+    const im = document.createElement('img');
+    im.src = d.couverture; im.alt = '';
+    el.append(im);
+  } else el.textContent = (d.titre.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase();
+  el.classList.toggle('sans-image', !d.couverture);
 }
 function vitesse() { return Number(localStorage.getItem('vitesse') || 1); }
 function fmtVitesse(v) { return v.toFixed(1).replace('.', ',') + '×'; }
@@ -74,16 +90,16 @@ async function rafraichirAccueil() {
   const liste = $('liste');
   liste.textContent = '';
   $('vide').hidden = docs.length > 0;
-  const dernier = docs.find((d) => !d.fini && d.position > 0) || null;
+  const dernier = docs.find((d) => !d.fini && d.position > 0 && d.position !== (d.depart || 0)) || null;
   $('reprendre').hidden = !dernier;
   $('titreListe').textContent = docs.length ? `Bibliothèque — ${docs.length}` : 'Bibliothèque';
   if (dernier) {
     const m = dernier.mode === 'lecture' ? 'lecture' : 'ecoute';
+    poserCouverture($('rCouv'), dernier);
     $('rTitre').textContent = dernier.titre;
     $('rAuteur').textContent = [dernier.auteur, `voix ${VOIX[dernier.langue] || VOIX.fr}`].filter(Boolean).join(' · ');
-    $('rPhrase').textContent = compteur(dernier.position);
     $('rPc').textContent = `${pourcent(dernier)} %`;
-    $('rTotal').textContent = compteur(dernier.total);
+    $('rTotal').textContent = '';
     poserIcone($('rBouton'), m === 'lecture' ? 'lire' : 'play', m === 'lecture' ? 'Lire' : 'Écouter');
     poserIcone($('rAutre'), m === 'lecture' ? 'ecoute' : 'lire', m === 'lecture' ? 'Écouter' : 'Lire');
     $('rBouton').setAttribute('aria-label', m === 'lecture' ? 'Lire la suite' : 'Écouter la suite');
@@ -95,7 +111,8 @@ async function rafraichirAccueil() {
       if (!d || $('rTitre').textContent !== d.titre) return;
       const c = chapitreDe(d, Math.min(d.position, d.phrases.length - 1));
       $('rChapitre').textContent = d.chapitres.length > 1 ? `Ch. ${romain(c + 1)} / ${romain(d.chapitres.length)}` : '';
-      onde($('rOnde'), d.phrases, d.id + ':48', 48).avancer(d.phrases.length ? d.position / d.phrases.length : 0);
+      onde($('rOnde'), d.phrases, d.id + ':48', 48).avancer(avancement(d.position, d.phrases.length, d.depart));
+      $('rTotal').textContent = reste(d, d.position, m);
     }).catch(() => { /* carte sans onde */ });
   }
   for (const d of docs) {
@@ -103,11 +120,11 @@ async function rafraichirAccueil() {
     li.className = 'doc';
     const ouvrir = document.createElement('button');
     ouvrir.className = 'ouvrir';
-    const tuile = document.createElement('span'); tuile.className = 'tuile'; tuile.innerHTML = ICONES[d.type === 'pdf' ? 'pdf' : 'epub'];
+    const tuile = document.createElement('span'); tuile.className = 'couv'; tuile.setAttribute('aria-hidden', 'true'); poserCouverture(tuile, d);
     const corps = document.createElement('span'); corps.className = 'd-corps';
     const t = document.createElement('span'); t.className = 'd-titre'; t.textContent = d.titre;
     const s = document.createElement('span'); s.className = 'd-sous';
-    s.textContent = [d.auteur || (d.type === 'pdf' ? 'PDF' : 'EPUB'), d.langue.toUpperCase(), d.fini ? 'terminé' : pourcent(d) + ' %', d.mode === 'lecture' ? 'lire' : 'écoute'].join(' · ');
+    s.textContent = [d.fini ? 'terminé' : pourcent(d) + ' %', d.mode === 'lecture' ? 'lire' : 'écoute', d.langue.toUpperCase(), d.auteur || (d.type === 'pdf' ? 'PDF' : 'EPUB')].join(' · ');
     const jauge = document.createElement('span'); jauge.className = 'mini';
     const j = document.createElement('i'); j.style.width = (d.fini ? 100 : pourcent(d)) + '%'; jauge.append(j);
     corps.append(t, s, jauge);
@@ -149,25 +166,43 @@ function typeDe(fichier) {
   return null;
 }
 
-// Ajoute un fichier à la bibliothèque. Renvoie { etat: 'ajoute' | 'deja' | 'erreur', id, message }.
+// Ajoute un fichier à la bibliothèque. Renvoie { etat: 'ajoute' | 'enrichi' | 'deja' | 'erreur', id, message }.
+// Un document ajouté par une ancienne version est complété (couverture, images, italique) sans perdre la place.
 async function ajouterFichier(fichier) {
   const nom = fichier.name || 'document';
   const type = typeDe(fichier);
   if (!type) return { etat: 'erreur', message: `${nom} : format non pris en charge (PDF ou EPUB seulement)` };
   const id = biblio.idPour(nom, fichier.size);
-  if ((await biblio.lister()).some((d) => d.id === id)) return { etat: 'deja', id };
+  const ici = (await biblio.lister()).find((d) => d.id === id);
+  if (ici && ici.format >= biblio.FORMAT) return { etat: 'deja', id };
   try {
     const buf = await fichier.arrayBuffer();
     const lu = type === 'epub'
       ? await lireEpub(buf, { JSZip: window.JSZip, DOMParser })
-      : await lirePdf(buf, await chargerPdfjs());
+      : await lirePdf(buf, await chargerPdfjs(), vignettePdf);
     const d = construireDocument(lu, { nomFichier: nom, type });
     if (!d.phrases.length) throw new Error('aucun texte lisible');
-    await biblio.ajouter(id, d, { taille: fichier.size, nomFichier: nom });
+    const im = type === 'epub' ? await preparerImages(lu, d) : { couverture: lu.couverture, fichiers: {} };
+    if (ici) { await enrichir(ici, d, im); return { etat: 'enrichi', id, doc: d }; }
+    await biblio.ajouter(id, d, { taille: fichier.size, nomFichier: nom, couverture: im.couverture }, im.fichiers);
     return { etat: 'ajoute', id, doc: d };
   } catch (e) {
     return { etat: 'erreur', message: `${nom} : ${e.message || 'illisible'}` };
   }
+}
+
+async function enrichir(ici, d, im) {
+  const ancien = await biblio.ouvrir(ici.id);
+  let pos = ici.position || 0;
+  if (ici.posSource !== 'lecture') { try { const p = await Lecteur.position({ docId: ici.id }); if (p && p.index >= 0) pos = p.index; } catch { } }
+  const pareil = ancien && ancien.phrases.length === d.phrases.length && ancien.phrases.every((p, i) => p === d.phrases[i]);
+  if (!pareil) { // texte découpé autrement : on retrouve le même endroit
+    pos = ancien ? memeEndroit(ancien.phrases, pos, d.phrases) : 0;
+    const etat = await Lecteur.state().catch(() => ({}));
+    if (etat.docId === ici.id) await Lecteur.stop();
+  }
+  if (!pos && !ici.fini) pos = d.depart;
+  await biblio.enrichir(ici.id, d, { depart: d.depart, couverture: im.couverture, position: ici.fini ? d.phrases.length : pos, posSource: 'lecture' }, im.fichiers);
 }
 
 // Un fichier : on l'ouvre. Plusieurs : on reste sur la bibliothèque et on affiche un bilan.
@@ -180,11 +215,12 @@ async function importer(fichiers) {
     attente(null);
     if (r.etat === 'erreur') { messageCourt(r.message, true); return; }
     messageCourt(r.etat === 'deja' ? 'Ce document est déjà dans ta bibliothèque.'
+      : r.etat === 'enrichi' ? `Complété : ${r.doc.titre}. Ta place est conservée.`
       : `Ajouté : ${r.doc.titre} (${r.doc.langue === 'es' ? 'espagnol' : 'français'})`);
     ouvrirDocument(r.id, false);
     return;
   }
-  const bilan = { ajoute: 0, deja: 0, erreur: [] };
+  const bilan = { ajoute: 0, enrichi: 0, deja: 0, erreur: [] };
   for (let i = 0; i < fichiers.length; i++) {
     attente(`Ajout ${i + 1} / ${fichiers.length} : « ${fichiers[i].name || 'document'} »…`);
     const r = await ajouterFichier(fichiers[i]);
@@ -193,6 +229,7 @@ async function importer(fichiers) {
   attente(null);
   const morceaux = [];
   if (bilan.ajoute) morceaux.push(`${bilan.ajoute} ajouté${bilan.ajoute > 1 ? 's' : ''}`);
+  if (bilan.enrichi) morceaux.push(`${bilan.enrichi} complété${bilan.enrichi > 1 ? 's' : ''}`);
   if (bilan.deja) morceaux.push(`${bilan.deja} déjà présent${bilan.deja > 1 ? 's' : ''}`);
   if (bilan.erreur.length) morceaux.push(`${bilan.erreur.length} illisible${bilan.erreur.length > 1 ? 's' : ''}`);
   messageCourt(morceaux.join(' · ') + (bilan.erreur.length ? ' — ' + bilan.erreur.join(' ; ') : ''), bilan.erreur.length > 0);
@@ -211,22 +248,25 @@ async function ouvrirDocument(id, lancer, mode) {
   if (d.posSource !== 'lecture') {
     try { const p = await Lecteur.position({ docId: id }); if (p && p.index >= 0) pos = p.index; } catch { }
   }
-  if (pos >= d.phrases.length) pos = 0; // terminé : on repart du début
+  if (pos >= d.phrases.length) pos = d.depart || 0; // terminé : on repart du début du texte
   index = pos;
   const etat = await Lecteur.state().catch(() => ({}));
   enLecture = !!(etat.playing && etat.docId === id);
   if (enLecture && etat.index >= 0) index = etat.index;
   await biblio.majMeta(id, { ouvert: Date.now(), position: index, mode });
   doc.mode = mode;
-  if (mode === 'lecture') { ouvrirLire(); return; }
+  if (mode === 'lecture') { await ouvrirLire(); return; }
   afficherVue('lecteur');
   afficherLecture();
   if (lancer && !enLecture) lire();
 }
 
-function ouvrirLire() {
+async function ouvrirLire() {
+  const d = doc;
+  const imgs = d.images.length ? await biblio.lireImages(d.id).catch(() => ({})) : {};
+  if (doc !== d) return;
   afficherVue('lire');
-  lecture.ouvrir(doc, index, { lecture: enLecture, index });
+  lecture.ouvrir(doc, index, { lecture: enLecture, index }, imgs);
 }
 
 // Passage d'un mode à l'autre, à la même phrase.
@@ -261,12 +301,11 @@ function afficherLecture() {
   }
   zone.append(p);
   zone.scrollTop = 0;
-  onde($('lOnde'), doc.phrases, doc.id + ':56', 56).avancer(total ? index / total : 0);
+  onde($('lOnde'), doc.phrases, doc.id + ':56', 56).avancer(avancement(index, total, doc.depart));
   const pos = $('lPos');
-  const reste = Math.max(0, total - index - 1);
   pos.dataset.phrase = Math.min(index + 1, total);
   pos.textContent = '';
-  for (const t of [compteur(Math.min(index + 1, total)), `−${reste.toLocaleString('fr-FR')} phrase${reste > 1 ? 's' : ''}`, `${total ? Math.round((index / total) * 100) : 0} %`]) {
+  for (const t of [compteur(Math.min(index + 1, total)), reste(doc, index, 'ecoute'), `${Math.round(avancement(index, total, doc.depart) * 100)} %`]) {
     const sp = document.createElement('span'); sp.textContent = t; pos.append(sp);
   }
   poserIcone($('bLire'), enLecture ? 'pause' : 'play');
@@ -312,17 +351,34 @@ function ouvrirSommaire() {
   if (!doc) return;
   const ol = $('listeSommaire');
   ol.textContent = '';
+  const debut = chapitreDe(doc, doc.depart || 0);
   const actuel = chapitreDe(doc, vue === 'lire' ? lecture.index : index);
   doc.chapitres.forEach((c, i) => {
     const li = document.createElement('li');
     const b = document.createElement('button');
     b.textContent = c.titre;
-    if (i === actuel) b.className = 'actuel';
+    b.className = 'chapitre' + (i === actuel ? ' actuel' : '') + (i < debut ? ' avant' : '');
     b.onclick = () => {
       $('sommaire').hidden = true;
       if (vue === 'lire') { index = c.debut; lecture.allerA(c.debut); } else allerA(c.debut, true);
     };
     li.append(b);
+    if (i === debut && i > 0) {
+      const e = document.createElement('span');
+      e.className = 'debut'; e.textContent = 'Début';
+      li.append(e);
+    } else if (i === actuel && i !== debut) {
+      const f = document.createElement('button');
+      f.className = 'fixer'; f.textContent = 'Commencer ici';
+      f.onclick = async () => {
+        doc.depart = c.debut;
+        await biblio.majMeta(doc.id, { depart: c.debut });
+        ouvrirSommaire();
+        afficherLecture();
+        messageCourt(`Début du livre : ${c.titre}`);
+      };
+      li.append(f);
+    }
     ol.append(li);
   });
   $('sommaire').hidden = false;
@@ -385,7 +441,8 @@ async function exporterBibliotheque() {
     attente(null);
     const r = await sauvegarde.livrer(sauvegarde.nomFichier(), texte);
     const n = s.documents.length;
-    messageCourt(r === 'telecharge' ? `Sauvegarde téléchargée (${n} document${n > 1 ? 's' : ''}).` : `Sauvegarde prête (${n} document${n > 1 ? 's' : ''}) : choisis Drive ou Fichiers pour la ranger.`);
+    const note = s.sansImages ? ` Illustrations trop lourdes non incluses pour ${s.sansImages} livre${s.sansImages > 1 ? 's' : ''}.` : '';
+    messageCourt(r === 'telecharge' ? `Sauvegarde téléchargée (${n} document${n > 1 ? 's' : ''}).${note}` : `Sauvegarde prête (${n} document${n > 1 ? 's' : ''}) : choisis Drive ou Fichiers pour la ranger.${note}`);
   } catch (e) {
     attente(null);
     messageCourt('Sauvegarde impossible : ' + (e.message || e), true);
@@ -411,12 +468,14 @@ async function restaurerBibliotheque(fichier) {
 Lecteur.addListener('progress', (e) => {
   if (!doc) return;
   index = e.index;
+  if (enLecture && !document.hidden) mesurer(doc, index, vitesse()); else oublierMesure();
   afficherLecture();
   if (vue === 'lire') lecture.suivreAudio(e.index, enLecture);
   memoriserPosition();
 });
 Lecteur.addListener('state', (e) => {
   enLecture = !!e.playing;
+  oublierMesure();
   afficherLecture();
   if (vue === 'lire') lecture.suivreAudio(index, enLecture);
 });
@@ -464,7 +523,7 @@ const leCadran = cadran({ zone: $('cadran'), graduations: $('cadranGraduations')
 leCadran.montrer(vitesse());
 $('vitesseVal').textContent = fmtVitesse(vitesse());
 $('vitesse').oninput = () => { $('vitesseVal').textContent = fmtVitesse(Number($('vitesse').value)); };
-$('vitesse').onchange = () => { const v = Number($('vitesse').value); localStorage.setItem('vitesse', v); Lecteur.setRate({ rate: v }); };
+$('vitesse').onchange = () => { const v = Number($('vitesse').value); localStorage.setItem('vitesse', v); Lecteur.setRate({ rate: v }); oublierMesure(); afficherLecture(); };
 $('bNotif').onclick = async () => { await Lecteur.askNotifications(); rafraichirReglages(); };
 $('bBat').onclick = () => Lecteur.askBattery();
 $('bMaj').onclick = rechercherMaj;

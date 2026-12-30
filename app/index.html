@@ -21,10 +21,15 @@
   <section id="vAccueil" class="vue">
     <div id="reprendre" class="carte-studio" hidden>
       <div class="eti"><span class="point">En cours</span><span id="rChapitre"></span></div>
-      <div id="rTitre" class="c-titre"></div>
-      <div id="rAuteur" class="c-aut"></div>
+      <div class="c-livre">
+        <div id="rCouv" class="couv grande" aria-hidden="true"></div>
+        <div class="c-textes">
+          <div id="rTitre" class="c-titre"></div>
+          <div id="rAuteur" class="c-aut"></div>
+        </div>
+      </div>
       <div id="rOnde" class="onde" aria-hidden="true"></div>
-      <div class="tc"><span id="rPhrase"></span><span id="rPc"></span><span id="rTotal"></span></div>
+      <div class="tc"><span id="rPc"></span><span id="rTotal"></span></div>
       <div class="c-bts">
         <button id="rBouton" class="btn principal"></button>
         <button id="rAutre" class="btn"></button>

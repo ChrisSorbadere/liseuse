@@ -1,13 +1,16 @@
 // Liseuse — sauvegarde de la bibliothèque (documents, positions, réglages) dans un fichier,
 // et restauration. Protège la bibliothèque si l'appli doit un jour être réinstallée.
 import * as biblio from './lib/biblio.js';
+import { DATA_IMAGE } from './images.js';
 import { natif, plugin, pluginDispo } from './maj.js';
 
 const FORMAT = 'liseuse-sauvegarde';
+const MAX_IMAGES = 20e6; // au-delà, les illustrations ne sont pas sauvegardées (fichier trop lourd pour le téléphone)
 
 export async function fabriquer(Lecteur) {
   const { metas, contenus } = await biblio.toutLire();
   const documents = [];
+  let poids = 0, sansImages = 0;
   for (const meta of metas) {
     const contenu = contenus.find((c) => c.id === meta.id);
     if (!contenu) continue;
@@ -16,11 +19,15 @@ export async function fabriquer(Lecteur) {
     if (meta.posSource !== 'lecture') {
       try { const p = await Lecteur.position({ docId: meta.id }); if (p && p.index >= 0) position = p.index; } catch { /* sans lecteur natif */ }
     }
-    documents.push({ meta: { ...meta, position, posSource: 'lecture' }, contenu });
+    let fichiers = await biblio.lireImages(meta.id);
+    const p = Object.values(fichiers).reduce((s, f) => s + f.src.length, 0);
+    let format = meta.format;
+    if (poids + p > MAX_IMAGES) { fichiers = {}; format = 1; sansImages++; } else poids += p;
+    documents.push({ meta: { ...meta, position, posSource: 'lecture', format }, contenu, fichiers });
   }
   const reglages = {};
   for (const cle of ['vitesse', 'lecture-reglages']) { const v = localStorage.getItem(cle); if (v !== null) reglages[cle] = v; }
-  return { format: FORMAT, v: 1, date: new Date().toISOString(), documents, reglages };
+  return { format: FORMAT, v: 1, date: new Date().toISOString(), documents, reglages, sansImages };
 }
 
 export function nomFichier() {
@@ -51,6 +58,14 @@ export async function livrer(nom, texte) {
   return 'telecharge';
 }
 
+function stylesValides(styles) {
+  const res = {};
+  for (const [i, l] of Object.entries(styles && typeof styles === 'object' ? styles : {})) {
+    if (Array.isArray(l)) res[i] = l.filter((r) => Array.isArray(r) && r.length === 3 && r.every(Number.isInteger));
+  }
+  return res;
+}
+
 // Vérifie la sauvegarde, puis ajoute les documents absents et met à jour la position des autres
 // si la sauvegarde est plus avancée. Renvoie { ajoutes, majs }.
 export async function restaurer(texte) {
@@ -71,14 +86,21 @@ export async function restaurer(texte) {
       position: Math.max(0, Math.min(Number(d.meta.position) || 0, d.contenu.phrases.length)), fini: !!d.meta.fini,
       ajoute: Number(d.meta.ajoute) || Date.now(), ouvert: Number(d.meta.ouvert) || Date.now(),
       mode: d.meta.mode === 'lecture' ? 'lecture' : 'ecoute', posSource: 'lecture',
+      depart: Math.max(0, Math.min(Number(d.meta.depart) || 0, d.contenu.phrases.length - 1)), format: d.meta.format === 2 ? 2 : 1,
+      couverture: DATA_IMAGE.test(d.meta.couverture || '') ? d.meta.couverture : '',
       taille: Number(d.meta.taille) || 0, nomFichier: String(d.meta.nomFichier || ''),
     };
     const contenu = {
       id: d.contenu.id, phrases: d.contenu.phrases, chapitres: d.contenu.chapitres.map((c) => ({ titre: c.titre, debut: c.debut })),
       paragraphes: Array.isArray(d.contenu.paragraphes) && d.contenu.paragraphes.every(Number.isInteger) ? d.contenu.paragraphes : null,
+      styles: stylesValides(d.contenu.styles),
+      images: (Array.isArray(d.contenu.images) ? d.contenu.images : []).filter((i) => i && Number.isInteger(i.chapitre) && Number.isInteger(i.avant) && typeof i.src === 'string')
+        .map((i) => ({ chapitre: i.chapitre, avant: i.avant, src: i.src, alt: String(i.alt || '') })),
     };
+    const fichiers = {};
+    for (const [k, f] of Object.entries(d.fichiers || {})) if (f && DATA_IMAGE.test(f.src || '') && f.l > 0 && f.h > 0) fichiers[k] = { src: f.src, l: Number(f.l), h: Number(f.h) };
     const ici = presents.get(meta.id);
-    if (!ici) { await biblio.ecrire(meta, contenu); ajoutes++; }
+    if (!ici) { await biblio.ecrire(meta, contenu, fichiers); ajoutes++; }
     else if (meta.position > (ici.position || 0)) { await biblio.majMeta(meta.id, { position: meta.position, fini: meta.fini, posSource: 'lecture' }); majs++; }
   }
   if (o.reglages && typeof o.reglages === 'object') {
