@@ -12,7 +12,7 @@ import * as sauvegarde from './sauvegarde.js';
 import { ICONES, poserIcone } from './icones.js';
 import { romain, compteur, onde, cadran } from './studio.js';
 
-const VERSION = '0.7.1'; // à changer avec app/version.json et package.json
+const VERSION = '0.7.2'; // à changer avec app/version.json et package.json
 const $ = (id) => document.getElementById(id);
 const Lecteur = obtenirLecteur();
 

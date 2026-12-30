@@ -61,6 +61,6 @@ test('retour à la ligne dans le fichier : ce n’est pas un nouveau paragraphe'
   z.file('OEBPS/texte/ch1.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Chapitre 1</h1>\n<p>Alice était lasse d’être\n    assise au bord de\n l’eau. Elle se leva.</p>\n</body></html>');
   const d = construireDocument(await lireEpub(await z.generateAsync({ type: 'arraybuffer' }), { JSZip, DOMParser }), { type: 'epub' });
   assert.deepEqual(d.phrases.slice(0, 3), ['Chapitre 1', 'Alice était lasse d’être assise au bord de l’eau.', 'Elle se leva.']);
-  assert.equal(memeEndroit(['Chapitre 1', 'Alice était lasse d’être', 'assise au bord de', 'l’eau.', 'Elle se leva.'], 4, d.phrases), 2);
-  assert.equal(memeEndroit(['Chapitre 1', 'Alice était lasse d’être', 'assise au bord de', 'l’eau.', 'Elle se leva.'], 2, d.phrases), 1);
+  assert.equal(memeEndroit(['Chapitre 1', 'Alice était lasse d’être', 'assise au bord de', 'l’eau.', 'Elle se leva.', ...d.phrases.slice(3)], 4, d.phrases), 2);
+  assert.equal(memeEndroit(['Chapitre 1', 'Alice était lasse d’être', 'assise au bord de', 'l’eau.', 'Elle se leva.', ...d.phrases.slice(3)], 2, d.phrases), 1);
 });

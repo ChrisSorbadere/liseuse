@@ -72,27 +72,48 @@ export function chapitreDe(doc, index) {
   return c;
 }
 
-// Même endroit dans un texte identique découpé en d'autres phrases (compté en caractères hors espaces)
+// Lettres et chiffres seulement, sans accents : deux éditions diffèrent souvent par leurs apostrophes, tirets ou espaces.
+const lettres = (t) => String(t || '').toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '');
+
+// Même endroit dans une autre version du texte : on y cherche les mots de la position, au plus près de l'endroit attendu.
 export function memeEndroit(anciennes, position, nouvelles) {
-  const n = (p) => p.replace(/\s+/g, '').length;
-  let but = 0, vu = 0;
-  for (let i = 0; i < Math.min(position, anciennes.length); i++) but += n(anciennes[i]);
-  for (let i = 0; i < nouvelles.length; i++) { vu += n(nouvelles[i]); if (vu > but) return i; }
+  const la = anciennes.map(lettres), ln = nouvelles.map(lettres);
+  const a = la.join(''), b = ln.join('');
+  const but = la.slice(0, position).join('').length;
+  let cible = Math.round(but * (a.length ? b.length / a.length : 0));
+  if (a === b) cible = but;
+  else {
+    for (let n = 0; n <= 40; n++) { // d'abord les mots qui suivent, puis ceux qui précèdent
+      const d = n <= 20 ? n * 30 : (20 - n) * 30;
+      const repere = but + d < 0 ? '' : a.slice(but + d, but + d + 30);
+      if (repere.length < 30) continue;
+      let mieux = -1;
+      for (let k = b.indexOf(repere); k >= 0; k = b.indexOf(repere, k + 1)) if (mieux < 0 || Math.abs(k - cible - d) < Math.abs(mieux - cible - d)) mieux = k;
+      if (mieux >= 0) { cible = Math.max(0, mieux - d); break; }
+    }
+  }
+  let vu = 0;
+  for (let i = 0; i < ln.length; i++) { vu += ln[i].length; if (vu > cible) return i; }
   return nouvelles.length - 1;
 }
 
-// Titre et auteur ramenés à l'essentiel : sans accents, ponctuation ni « (1) » ajouté par un téléchargement
-const essentiel = (t) => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s*\(\d+\)\s*$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const mots = (t) => lettresEtEspaces(t).split(' ').filter(Boolean);
+const lettresEtEspaces = (t) => String(t || '').split(/[^\p{L}\p{M}\p{N}]+/u).map(lettres).join(' ').trim();
+// Même titre ; même auteur, dans n'importe quel ordre (« Alexandre Jardin » ou « Jardin, Alexandre »)
 export function memeTitre(a, b) {
-  const x = essentiel(a.auteur), y = essentiel(b.auteur);
-  return a.type === b.type && a.langue === b.langue && essentiel(a.titre) === essentiel(b.titre) && (!x || !y || x === y);
+  const titre = (d) => mots(String(d.titre || '').replace(/\s*\(\d+\)\s*$/, '')).join(' ');
+  const x = mots(a.auteur), y = mots(b.auteur);
+  return a.type === b.type && titre(a) === titre(b) && (!x.length || !y.length || x.some((m) => m.length > 2 && y.includes(m)));
 }
-// Même livre : le texte aussi doit correspondre (deux tomes ou deux rapports peuvent porter le même titre).
+// Même livre : des passages pris tout au long du texte doivent se retrouver (deux tomes peuvent porter le même titre).
 export function memeTexte(p1, p2) {
-  const a = p1.join('').replace(/\s+/g, ''), b = p2.join('').replace(/\s+/g, '');
-  if (!a || !b || Math.min(a.length, b.length) / Math.max(a.length, b.length) < 0.9) return false;
+  let a = lettres(p1.join(' ')), b = lettres(p2.join(' '));
+  if (a.length > b.length) [a, b] = [b, a];
+  if (!a || a.length / b.length < 0.7) return false;
   if (a === b) return true;
+  if (a.length < 400) return b.includes(a);
+  const N = 40;
   let trouves = 0;
-  for (let k = 1; k <= 9; k++) { const i = Math.floor((a.length * k) / 10); if (b.includes(a.slice(i, i + 40))) trouves++; }
-  return trouves >= 7;
+  for (let k = 0; k < N; k++) { const i = Math.floor(((a.length - 25) * k) / N); if (b.includes(a.slice(i, i + 25))) trouves++; }
+  return trouves >= N * 0.4;
 }
