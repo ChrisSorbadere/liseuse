@@ -136,3 +136,4 @@ Test : tests/t10-depart.test.mjs, tests/t04-epub.test.mjs, tests/t11-livre.py
 - Illustrations sauvegardées jusqu'à 20 Mo au total ; au-delà, le livre se complète en ajoutant de nouveau le fichier.
 - v0.7.1 : un livre est reconnu par son titre, son auteur et son texte (fichier renommé ou modifié) ; les doublons sont réunis au démarrage.
 - v0.7.2 : la comparaison ignore apostrophes, accents et espaces, et accepte une autre édition du même livre (ou « Nom, Prénom »).
+- v0.7.3 : la carte « En cours » montre le dernier livre ouvert, même à 0 % ; un livre resté avant le début du texte se rouvre au vrai début (tests/t13-reprise.py).

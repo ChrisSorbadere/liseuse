@@ -12,7 +12,7 @@ import * as sauvegarde from './sauvegarde.js';
 import { ICONES, poserIcone } from './icones.js';
 import { romain, compteur, onde, cadran } from './studio.js';
 
-const VERSION = '0.7.2'; // à changer avec app/version.json et package.json
+const VERSION = '0.7.3'; // à changer avec app/version.json et package.json
 const $ = (id) => document.getElementById(id);
 const Lecteur = obtenirLecteur();
 
@@ -90,7 +90,8 @@ async function rafraichirAccueil() {
   const liste = $('liste');
   liste.textContent = '';
   $('vide').hidden = docs.length > 0;
-  const dernier = docs.find((d) => !d.fini && d.position > 0 && d.position !== (d.depart || 0)) || null;
+  // « mode » est enregistré à la première ouverture : un livre ouvert compte, même s'il est encore à son début
+  const dernier = docs.find((d) => !d.fini && (d.mode || (d.position > 0 && d.position !== (d.depart || 0)))) || null;
   $('reprendre').hidden = !dernier;
   $('titreListe').textContent = docs.length ? `Bibliothèque — ${docs.length}` : 'Bibliothèque';
   if (dernier) {
@@ -294,7 +295,13 @@ async function ouvrirDocument(id, lancer, mode) {
   const etat = await Lecteur.state().catch(() => ({}));
   enLecture = !!(etat.playing && etat.docId === id);
   if (enLecture && etat.index >= 0) index = etat.index;
-  await biblio.majMeta(id, { ouvert: Date.now(), position: index, mode });
+  const champs = { ouvert: Date.now(), mode };
+  if (!enLecture && index < (d.depart || 0)) { // resté dans la biographie, la citation… : on reprend au vrai début
+    index = d.depart;
+    champs.posSource = 'lecture';
+    if (etat.docId === id) await Lecteur.seek({ index });
+  }
+  await biblio.majMeta(id, { ...champs, position: index });
   doc.mode = mode;
   if (mode === 'lecture') { await ouvrirLire(); return; }
   afficherVue('lecteur');
