@@ -1,7 +1,7 @@
 // Liseuse — interface : bibliothèque, lecteur, sommaire, réglages.
 import { lireEpub } from './lib/epub.js';
 import { lirePdf } from './lib/pdf.js';
-import { construireDocument, chapitreDe, avancement, memeEndroit } from './lib/document.js';
+import { construireDocument, chapitreDe, avancement, memeEndroit, memeTitre, memeTexte } from './lib/document.js';
 import * as biblio from './lib/biblio.js';
 import { secondesRestantes, duree, mesurer, oublierMesure } from './lib/duree.js';
 import { preparerImages, vignettePdf } from './images.js';
@@ -12,7 +12,7 @@ import * as sauvegarde from './sauvegarde.js';
 import { ICONES, poserIcone } from './icones.js';
 import { romain, compteur, onde, cadran } from './studio.js';
 
-const VERSION = '0.7.0'; // à changer avec app/version.json et package.json
+const VERSION = '0.7.1'; // à changer avec app/version.json et package.json
 const $ = (id) => document.getElementById(id);
 const Lecteur = obtenirLecteur();
 
@@ -173,7 +173,8 @@ async function ajouterFichier(fichier) {
   const type = typeDe(fichier);
   if (!type) return { etat: 'erreur', message: `${nom} : format non pris en charge (PDF ou EPUB seulement)` };
   const id = biblio.idPour(nom, fichier.size);
-  const ici = (await biblio.lister()).find((d) => d.id === id);
+  const docs = await biblio.lister();
+  let ici = docs.find((d) => d.id === id);
   if (ici && ici.format >= biblio.FORMAT) return { etat: 'deja', id };
   try {
     const buf = await fichier.arrayBuffer();
@@ -182,8 +183,15 @@ async function ajouterFichier(fichier) {
       : await lirePdf(buf, await chargerPdfjs(), vignettePdf);
     const d = construireDocument(lu, { nomFichier: nom, type });
     if (!d.phrases.length) throw new Error('aucun texte lisible');
+    if (!ici) { // même livre, mais fichier renommé ou un peu différent
+      for (const m of docs.filter((m) => memeTitre(m, d))) {
+        const a = await biblio.ouvrir(m.id);
+        if (a && memeTexte(a.phrases, d.phrases)) { ici = m; break; }
+      }
+      if (ici && ici.format >= biblio.FORMAT) return { etat: 'deja', id: ici.id };
+    }
     const im = type === 'epub' ? await preparerImages(lu, d) : { couverture: lu.couverture, fichiers: {} };
-    if (ici) { await enrichir(ici, d, im); return { etat: 'enrichi', id, doc: d }; }
+    if (ici) { await enrichir(ici, d, im); return { etat: 'enrichi', id: ici.id, doc: d }; }
     await biblio.ajouter(id, d, { taille: fichier.size, nomFichier: nom, couverture: im.couverture }, im.fichiers);
     return { etat: 'ajoute', id, doc: d };
   } catch (e) {
@@ -191,10 +199,43 @@ async function ajouterFichier(fichier) {
   }
 }
 
+// Dernière position connue : celle du lecteur natif, sauf si le dernier déplacement vient du mode Lire.
+async function placeDe(m) {
+  if (m.posSource !== 'lecture') { try { const p = await Lecteur.position({ docId: m.id }); if (p && p.index >= 0) return p.index; } catch { } }
+  return m.position || 0;
+}
+
+// Réunit les livres présents en double : on garde la version la plus complète, à la place la plus avancée.
+async function reunirDoublons() {
+  const docs = (await biblio.lister()).sort((a, b) => (b.format || 1) - (a.format || 1) || !!b.couverture - !!a.couverture);
+  const reunis = [];
+  for (let i = 0; i < docs.length; i++) {
+    for (let j = docs.length - 1; j > i; j--) {
+      if (!memeTitre(docs[i], docs[j])) continue;
+      const [garde, double] = await Promise.all([biblio.ouvrir(docs[i].id), biblio.ouvrir(docs[j].id)]);
+      if (!garde || !double || !memeTexte(garde.phrases, double.phrases)) continue;
+      const etat = await Lecteur.state().catch(() => ({}));
+      if (etat.docId === garde.id || etat.docId === double.id) {
+        if (etat.playing) continue; // en cours d'écoute : au prochain démarrage
+        await Lecteur.stop();
+      }
+      const p1 = await placeDe(garde), p2 = memeEndroit(double.phrases, await placeDe(double), garde.phrases);
+      const fini = !!(garde.fini || double.fini);
+      const champs = { position: fini ? garde.phrases.length : Math.max(p1, p2), fini, posSource: 'lecture', ouvert: Math.max(garde.ouvert, double.ouvert), mode: (p2 > p1 ? double : garde).mode || 'ecoute' };
+      await biblio.majMeta(garde.id, champs);
+      await biblio.supprimer(double.id);
+      docs.splice(j, 1);
+      reunis.push(garde.titre);
+    }
+  }
+  if (!reunis.length) return;
+  if (vue === 'accueil') rafraichirAccueil();
+  messageCourt(reunis.length === 1 ? `Doublon réuni : ${reunis[0]}. Ta place est conservée.` : `${reunis.length} doublons réunis. Tes places sont conservées.`);
+}
+
 async function enrichir(ici, d, im) {
   const ancien = await biblio.ouvrir(ici.id);
-  let pos = ici.position || 0;
-  if (ici.posSource !== 'lecture') { try { const p = await Lecteur.position({ docId: ici.id }); if (p && p.index >= 0) pos = p.index; } catch { } }
+  let pos = await placeDe(ici);
   const pareil = ancien && ancien.phrases.length === d.phrases.length && ancien.phrases.every((p, i) => p === d.phrases[i]);
   if (!pareil) { // texte découpé autrement : on retrouve le même endroit
     pos = ancien ? memeEndroit(ancien.phrases, pos, d.phrases) : 0;
@@ -565,5 +606,5 @@ Lecteur.addListener('fichier', verifierFichierPartage);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) verifierFichierPartage(); });
 
 afficherVue('accueil');
-verifierFichierPartage();
+reunirDoublons().catch(() => { /* on réessaiera au prochain démarrage */ }).finally(verifierFichierPartage);
 maj.demarrer();

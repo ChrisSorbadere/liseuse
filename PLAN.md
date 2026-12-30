@@ -134,3 +134,4 @@ Test : tests/t10-depart.test.mjs, tests/t04-epub.test.mjs, tests/t11-livre.py
 - [x] fait (v0.7.0 ; à valider sur le téléphone)
 - Un document ajouté avant la v0.7.0 se complète en ajoutant de nouveau le même fichier : la place est conservée.
 - Illustrations sauvegardées jusqu'à 20 Mo au total ; au-delà, le livre se complète en ajoutant de nouveau le fichier.
+- v0.7.1 : un livre est reconnu par son titre, son auteur et son texte (fichier renommé ou modifié) ; les doublons sont réunis au démarrage.

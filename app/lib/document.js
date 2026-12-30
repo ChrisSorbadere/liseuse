@@ -80,3 +80,19 @@ export function memeEndroit(anciennes, position, nouvelles) {
   for (let i = 0; i < nouvelles.length; i++) { vu += n(nouvelles[i]); if (vu > but) return i; }
   return nouvelles.length - 1;
 }
+
+// Titre et auteur ramenés à l'essentiel : sans accents, ponctuation ni « (1) » ajouté par un téléchargement
+const essentiel = (t) => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s*\(\d+\)\s*$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export function memeTitre(a, b) {
+  const x = essentiel(a.auteur), y = essentiel(b.auteur);
+  return a.type === b.type && a.langue === b.langue && essentiel(a.titre) === essentiel(b.titre) && (!x || !y || x === y);
+}
+// Même livre : le texte aussi doit correspondre (deux tomes ou deux rapports peuvent porter le même titre).
+export function memeTexte(p1, p2) {
+  const a = p1.join('').replace(/\s+/g, ''), b = p2.join('').replace(/\s+/g, '');
+  if (!a || !b || Math.min(a.length, b.length) / Math.max(a.length, b.length) < 0.9) return false;
+  if (a === b) return true;
+  let trouves = 0;
+  for (let k = 1; k <= 9; k++) { const i = Math.floor((a.length * k) / 10); if (b.includes(a.slice(i, i + 40))) trouves++; }
+  return trouves >= 7;
+}

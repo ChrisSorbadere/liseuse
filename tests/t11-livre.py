@@ -94,6 +94,27 @@ with sync_playwright() as p:
     pg.wait_for_timeout(300); m2 = pg.evaluate(META)
     verifie(m2['position'] == m1['position'] and m2['couverture'] and m2['format'] == 2, f"ancien livre complété, même place ({m2['position']})")
 
+    # Doublons (v0.7.1) : fichier renommé et de taille différente
+    import shutil
+    autre = os.path.join(SORTIE, 'Les Voyageurs (1).epub'); shutil.copy(LIVRE, autre)
+    with zipfile.ZipFile(autre, 'a') as z: z.writestr('note.txt', 'x' * 50)
+    pg.set_input_files('#fichier', autre); expect(pg.locator('#message')).to_contain_text('déjà'); pg.wait_for_timeout(300)
+    pg.reload(); pg.wait_for_timeout(400)
+    verifie(pg.locator('.doc').count() == 3, 'fichier renommé : reconnu, pas de doublon')
+    vieillir = """(async ([fini]) => { const r = indexedDB.open('liseuse', 1); await new Promise(o => r.onsuccess = o); const t = r.result.transaction(['meta', 'contenu'], 'readwrite'), M = t.objectStore('meta'), C = t.objectStore('contenu');
+      const lire = (q) => new Promise(o => q.onsuccess = () => o(q.result)); const m = (await lire(M.getAll())).find(d => d.titre === 'Les Voyageurs'); const c = await lire(C.get(m.id));
+      const v = { ...m, id: 'ancien', titre: 'LES VOYAGEURS', position: 60, ouvert: Date.now() + 1000, mode: 'lecture' }; delete v.format; delete v.couverture; delete v.depart; M.put(v); C.put({ ...c, id: 'ancien', images: undefined, styles: undefined });
+      const g = { ...v, id: 'tome2' }; M.put(g); C.put({ ...c, id: 'tome2', phrases: c.phrases.map((p, i) => 'Autre texte ' + i + ' ' + [...p].reverse().join('')) });
+      await new Promise(o => t.oncomplete = o); r.result.close(); })"""
+    pg.evaluate(vieillir + '([0])'); pg.reload(); expect(pg.locator('#message')).to_contain_text('Doublon réuni'); pg.wait_for_timeout(500)
+    l = pg.evaluate("(async () => { const m = await import('./lib/biblio.js'); return (await m.lister()).map(d => [d.id, d.position, !!d.couverture]); })()")
+    v = [x for x in l if x[0] == m2['id']][0]
+    verifie(len(l) == 4 and v[1] == 60 and v[2] and not any(x[0] == 'ancien' for x in l), f'doublon existant réuni : couverture du nouveau, place de l’ancien {v[1:]}')
+    verifie(any(x[0] == 'tome2' for x in l), 'même titre mais texte différent : les deux livres sont gardés')
+    pg.evaluate("(async () => { const m = await import('./lib/biblio.js'); await m.supprimer('tome2'); })()"); pg.reload(); pg.wait_for_timeout(500)
+    verifie(pg.is_visible('#rCouv img') and pg.inner_text('#rTitre') == 'Les Voyageurs', 'carte « En cours » : couverture du livre réuni')
+    pg.screenshot(path=f'{SORTIE}/5-reuni.png')
+
     # Sauvegarde puis restauration sur un appareil vide
     pg.reload(); pg.click('#reglages')
     with pg.expect_download() as dl: pg.click('#bExporter')
@@ -102,7 +123,7 @@ with sync_playwright() as p:
     expect(pg2.locator('#message')).to_contain_text('3 document', timeout=10000)
     pg2.locator('.doc:has-text("Les Voyageurs") .ouvrir').click(); pg2.wait_for_timeout(500)
     pg2.evaluate("document.getElementById('vLire').focus()")
-    for _ in range(12):
+    for _ in range(40):
         if pg2.locator('#lFlux figure img').count(): break
         pg2.keyboard.press('ArrowLeft'); pg2.wait_for_timeout(200)
     verifie(pg2.locator('#lFlux figure img').count() == 1 and pg2.locator('#lFlux em').count() >= 1, 'sauvegarde et restauration : images et italique compris')
